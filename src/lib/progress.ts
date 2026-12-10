@@ -1,4 +1,5 @@
 import { WorkoutProgram } from '@/types/workout';
+import type { SessionFeel } from '@/engine/progression';
 
 /** Lightweight, local-only workout completion log (no account required). */
 export interface SessionEntry {
@@ -11,6 +12,10 @@ export interface SessionEntry {
   /** Recorded when the session was done in the workout player */
   durationMin?: number;
   setsCompleted?: number;
+  /** How hard it felt, rated on the summary; moves next session's difficulty a step */
+  feel?: SessionFeel;
+  /** Program the session belonged to */
+  programId?: string;
 }
 
 const STORAGE_KEY_LOG = 'syndiq_workout_log';
@@ -51,6 +56,21 @@ export function logSession(entry: Omit<SessionEntry, 'id' | 'completedAt'>): Ses
   ];
   saveWorkoutLog(next);
   return next;
+}
+
+/** Records how a logged session felt */
+export function setSessionFeel(date: string, dayNumber: number, feel: SessionFeel): void {
+  const log = loadWorkoutLog();
+  const next = log.map((e) => (e.date === date && e.dayNumber === dayNumber ? { ...e, feel } : e));
+  saveWorkoutLog(next);
+}
+
+/** How the most recent rated session of this program felt, if it was rated */
+export function lastFeel(program: Pick<WorkoutProgram, 'createdAt'>, log: SessionEntry[] = loadWorkoutLog()): SessionFeel | undefined {
+  const since = Date.parse(program.createdAt);
+  const relevant = log.filter((e) => Number.isNaN(since) || Date.parse(e.completedAt) >= since);
+  const last = [...relevant].sort((a, b) => a.completedAt.localeCompare(b.completedAt)).pop();
+  return last?.feel;
 }
 
 export function undoSession(date: string, dayNumber: number): SessionEntry[] {
