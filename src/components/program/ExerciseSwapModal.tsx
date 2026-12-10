@@ -3,11 +3,12 @@
 import React, { useState, useMemo } from 'react';
 import { plainReason } from '@/lib/exerciseCopy';
 import { Sheet } from '@/components/ui/Sheet';
-import { Exercise, WorkoutExerciseItem, MuscleGroup } from '@/types/workout';
+import { Exercise, WorkoutExerciseItem, MuscleGroup, WorkoutStyle } from '@/types/workout';
 import { getExerciseById, exercises } from '@/data/exercises';
 import { isContraindicated } from '@/engine/injuryRules';
 import { isExerciseAvailable } from '@/engine/equipmentFilter';
 import { adaptExerciseVolume } from '@/engine/volumeRules';
+import { avoidsImpact, fitsStyle, isSteadyCardio } from '@/engine/styleRules';
 import { UserProfile } from '@/types/questionnaire';
 import {
   X,
@@ -28,6 +29,10 @@ interface ExerciseSwapModalProps {
   onClose: () => void;
   onSelectAlternative: (newExercise: Exercise) => void;
   currentWorkoutExercises?: WorkoutExerciseItem[];
+  /** The day's style: moves that suit it are listed first, and low-impact days get no jumping */
+  style?: WorkoutStyle;
+  /** Sets, reps and rest the new move would get in this slot (defaults to its own prescription) */
+  prescribe?: (exercise: Exercise) => { sets: number; reps: string; restSeconds: number };
 }
 
 export function ExerciseSwapModal({
@@ -37,6 +42,8 @@ export function ExerciseSwapModal({
   onClose,
   onSelectAlternative,
   currentWorkoutExercises = [],
+  style,
+  prescribe,
 }: ExerciseSwapModalProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -108,8 +115,22 @@ export function ExerciseSwapModal({
       return true;
     });
 
-    // Merge and rank alternatives: direct alternatives first, then compatible pool
-    let candidates = [...direct, ...pool];
+    // Same kind of move: a steady effort for a steady effort; no jumping when it is to be avoided;
+    // nothing that is only a warm-up or cool-down move
+    const steady = isSteadyCardio(current);
+    const noJumping = style === 'low_impact' || avoidsImpact(profile);
+    const suits = (ex: Exercise) =>
+      isSteadyCardio(ex) === steady &&
+      !(noJumping && ex.highImpact) &&
+      !(ex.roles && !ex.roles.includes('main'));
+
+    // Merge and rank alternatives: direct alternatives first, then compatible pool; moves that suit the day's style first
+    const styleRank = (ex: Exercise) => (style && !fitsStyle(ex, style) ? 1 : 0);
+    let candidates = [...direct, ...pool]
+      .filter(suits)
+      .map((ex, order) => ({ ex, order }))
+      .sort((a, b) => styleRank(a.ex) - styleRank(b.ex) || a.order - b.order)
+      .map(({ ex }) => ex);
 
     // Filter by search query if user typed anything
     if (searchQuery.trim().length > 0) {
@@ -123,7 +144,7 @@ export function ExerciseSwapModal({
     }
 
     return candidates;
-  }, [item, profile, currentWorkoutExercises, searchQuery]);
+  }, [item, profile, currentWorkoutExercises, searchQuery, style]);
 
   if (!isOpen || !item) return null;
 
@@ -224,7 +245,7 @@ export function ExerciseSwapModal({
           ) : (
             availableAlternatives.map((alt) => {
               // Calculate adapted prescription preview for this alternative
-              const volume = adaptExerciseVolume(alt, profile);
+              const volume = prescribe ? prescribe(alt) : adaptExerciseVolume(alt, profile);
 
               return (
                 <div

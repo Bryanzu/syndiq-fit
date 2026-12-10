@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { WorkoutProgram } from '@/types/workout';
+import { STYLE_LABELS } from '@/engine/styleRules';
 import { FileDown, QrCode, RotateCcw, ShieldAlert, Trash2 } from 'lucide-react';
 
 interface PlanHeaderProps {
@@ -32,6 +33,8 @@ export function PlanHeader({
     `${program.days.length} days a week`,
     `${profile.duration} min`,
     titleCase(profile.experience),
+    ...(program.styles ?? []).map((s) => STYLE_LABELS[s]),
+    ...(profile.lowImpact ? ['Low impact'] : []),
     ...(profile.secondaryGoals ?? []).map((g) => `+ ${titleCase(g)}`),
   ];
 
@@ -47,7 +50,7 @@ export function PlanHeader({
         <div>
           <p className="text-[13px] font-semibold text-gym-lime">Your program</p>
           <h1 className="t-large mt-1 break-words">{program.name}</h1>
-          <p className="mt-1.5 text-[15px] text-white/85">{program.description}</p>
+          <p className="mt-1.5 text-[15px] text-white/85">{program.goalSummary ?? program.description}</p>
         </div>
 
         <ul className="flex flex-wrap gap-2 text-[13px] font-medium" aria-label="Program details">

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { WorkoutDay } from '@/types/workout';
+import { STYLE_LABELS } from '@/engine/styleRules';
 
 interface DayTabsProps {
   days: WorkoutDay[];
@@ -28,7 +29,8 @@ export function DayTabs({ days, activeDayIndex, onSelectDay }: DayTabsProps) {
             }`}
           >
             <span className={`block text-xs font-semibold ${isActive ? 'text-gym-ink/75' : 'text-gym-textMuted'}`}>
-              Day {day.dayNumber} · {day.estimatedDuration} min
+              Day {day.dayNumber}
+              {day.style && ` · ${STYLE_LABELS[day.style].replace('Pilates & low impact', 'Low impact')}`} · {day.estimatedDuration} min
             </span>
             <span className="block max-w-[11rem] truncate text-[15px] font-bold">{label}</span>
           </button>

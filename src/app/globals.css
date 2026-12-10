@@ -156,6 +156,22 @@ body.modal-open nav {
   }
 }
 
+/* Exercise photos: the end position fades in and out over the start position */
+@keyframes exercisePhotoSwap {
+  0%, 38% { opacity: 0; }
+  50%, 88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.exercise-photo-end {
+  animation: exercisePhotoSwap 2.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .exercise-photo-end {
+    animation: none !important;
+    opacity: 0;
+  }
+}
+
 /* ==========================================================================
    COMPONENT PRIMITIVES — the only place buttons / inputs / surfaces are defined
    ========================================================================== */

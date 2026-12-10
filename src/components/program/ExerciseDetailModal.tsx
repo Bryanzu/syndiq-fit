@@ -3,7 +3,8 @@
 import React from 'react';
 import { plainReason } from '@/lib/exerciseCopy';
 import { Sheet } from '@/components/ui/Sheet';
-import { WorkoutExerciseItem, MuscleGroup } from '@/types/workout';
+import { BlockFormat, WorkoutExerciseItem, MuscleGroup } from '@/types/workout';
+import { ExerciseImage } from './ExerciseImage';
 import { X, Play, ArrowRightLeft, Clock, Dumbbell, ShieldAlert, Sparkles, CheckCircle2 } from 'lucide-react';
 
 interface ExerciseDetailModalProps {
@@ -14,6 +15,8 @@ interface ExerciseDetailModalProps {
   onOpenSwap: () => void;
   /** True when the sheet was opened by morphing out of its list row */
   morph?: boolean;
+  /** How the item's block runs: rounds and work time for circuits and intervals */
+  format?: BlockFormat;
 }
 
 export function ExerciseDetailModal({
@@ -23,11 +26,21 @@ export function ExerciseDetailModal({
   onOpenVideo,
   onOpenSwap,
   morph = false,
+  format = 'straight',
 }: ExerciseDetailModalProps) {
 
   if (!isOpen || !item) return null;
 
   const exercise = item.exercise;
+  const rounds = format === 'circuit' || format === 'intervals';
+  const facts: [string, string][] =
+    format === 'steady'
+      ? [['Time', item.reps], ['Effort', 'Easy'], ['Rest', 'None']]
+      : [
+          [rounds ? 'Rounds' : 'Sets', String(item.sets)],
+          [item.workSeconds || /\d\s*(s|sec|min)\b/.test(item.reps) ? 'Work' : 'Reps', item.reps],
+          [format === 'intervals' ? 'Easy' : 'Rest', `${item.restSeconds}s`],
+        ];
 
   const formatMuscle = (m: MuscleGroup) =>
     m
@@ -69,30 +82,23 @@ export function ExerciseDetailModal({
 
         {/* Modal Body - Scrollable Area */}
         <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain touch-pan-y space-y-5 sm:space-y-6 text-sm flex-1 min-h-0 modal-content-scroll">
-          {/* Prescription Banner (Sets, Reps, Rest) */}
-          <div className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-gym-cardAlt ">
-            <div className="text-center">
-              <span className="text-xs font-semibold text-gym-textMuted uppercase tracking-wider block">
-                Sets
-              </span>
-              <span className="text-xl font-bold text-gym-text">{item.sets}</span>
-            </div>
-            <div className="text-center border-x border-gym-border">
-              <span className="text-xs font-semibold text-gym-textMuted uppercase tracking-wider block">
-                Reps
-              </span>
-              <span className="text-xl font-bold text-gym-limeDark dark:text-gym-lime">{item.reps}</span>
-            </div>
-            <div className="text-center">
-              <span className="text-xs font-semibold text-gym-textMuted uppercase tracking-wider block">
-                Rest
-              </span>
-              <span className="text-xl font-bold text-gym-text flex items-center justify-center gap-1">
-                <Clock className="w-4 h-4 text-gym-textMuted" />
-                {item.restSeconds}s
-              </span>
-            </div>
+          {/* The exercise itself: start and end position, or a frame of its demo */}
+          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-white">
+            <ExerciseImage exercise={exercise} fit="contain" animate eager alt={`${exercise.name}: start and end position`} />
           </div>
+
+          {/* Prescription Banner (Sets, Reps, Rest) */}
+          <dl className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-gym-cardAlt">
+            {facts.map(([label, value], i) => (
+              <div key={label} className={`text-center ${i === 1 ? 'border-x border-gym-border' : ''}`}>
+                <dt className="text-xs font-semibold text-gym-textMuted uppercase tracking-wider">{label}</dt>
+                <dd className={`text-xl font-bold ${i === 1 ? 'text-gym-limeDark dark:text-gym-lime' : 'text-gym-text'} flex items-center justify-center gap-1`}>
+                  {i === 2 && <Clock className="w-4 h-4 text-gym-textMuted" />}
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
 
           {/* Muscles */}
           <div className="space-y-2">

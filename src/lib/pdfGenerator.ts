@@ -1,6 +1,8 @@
-import { WorkoutProgram } from '@/types/workout';
+import { RoutineItem, WorkoutProgram } from '@/types/workout';
 import { plainReason } from '@/lib/exerciseCopy';
 import { demoLink } from '@/lib/demoVideo';
+import { doseLabels } from '@/lib/doseLabels';
+import { dayBlocks } from '@/engine/sessionTiming';
 
 export async function generateWorkoutPdf(program: WorkoutProgram): Promise<void> {
   const { jsPDF } = await import('jspdf');
@@ -26,6 +28,28 @@ export async function generateWorkoutPdf(program: WorkoutProgram): Promise<void>
       renderPageHeader();
     }
   };
+
+  /** A warm-up or cool-down as a compact list: name on the left, time or reps on the right */
+  function renderRoutine(title: string, items: RoutineItem[] | undefined, minutes: number | undefined) {
+    if (!items?.length) return;
+    checkPageBreak(30);
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.text(minutes ? `${title} (about ${minutes} min)` : title, margin, y + 8);
+    y += 16;
+    items.forEach((it) => {
+      checkPageBreak(13);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text(`•  ${it.exercise.name}`, margin + 6, y + 6);
+      doc.setFont('helvetica', 'bold');
+      doc.text(it.dose, pageWidth - margin, y + 6, { align: 'right' });
+      y += 12;
+    });
+    y += 8;
+  }
 
   const renderPageHeader = () => {
     doc.setFillColor(10, 10, 10);
@@ -120,8 +144,52 @@ export async function generateWorkoutPdf(program: WorkoutProgram): Promise<void>
     doc.text(`DAY ${day.dayNumber}: ${day.title.toUpperCase()} (${day.exercises.length} Exercises, ~${day.estimatedDuration}m)`, margin + 12, y + 16);
     y += 32;
 
-    day.exercises.forEach((item, exIdx) => {
+    // Overview: what it is for, the kit, and why it is shorter than chosen
+    const overview = [
+      day.purpose,
+      day.equipmentNeeded?.length ? `You need: ${day.equipmentNeeded.join(', ')}` : undefined,
+      day.timeNote,
+    ].filter((line): line is string => Boolean(line));
+    if (overview.length) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      overview.forEach((line) => {
+        const lines = doc.splitTextToSize(line, contentWidth);
+        checkPageBreak(lines.length * 11 + 4);
+        doc.text(lines, margin, y + 8);
+        y += lines.length * 11 + 2;
+      });
+      y += 6;
+    }
+
+    renderRoutine('WARM-UP', day.warmup, day.warmupMinutes);
+
+    // Main workout, block by block; numbers run on across blocks
+    const blocks = dayBlocks(day);
+    const labelBlocks = blocks.length > 1 || blocks.some((b) => b.block.format !== 'straight');
+    const numbered = blocks.flatMap(({ block, items }) => items.map((item, i) => ({ item, block, first: i === 0 })));
+    numbered.forEach(({ item, block, first }, exIdx) => {
+      if (first && labelBlocks) {
+        checkPageBreak(30);
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        const rounds = block.rounds && block.format !== 'straight' ? ` · ${block.rounds} rounds` : '';
+        doc.text(`${block.label.toUpperCase()}${rounds}`, margin, y + 8);
+        y += 12;
+        if (block.note) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(100, 116, 139);
+          const noteLines = doc.splitTextToSize(block.note, contentWidth);
+          doc.text(noteLines, margin, y + 6);
+          y += noteLines.length * 10;
+        }
+        y += 6;
+      }
       const ex = item.exercise;
+      const { dose, rest } = doseLabels(item, block.format);
       const boxHeight = 72;
       checkPageBreak(boxHeight + 8);
 
@@ -146,7 +214,7 @@ export async function generateWorkoutPdf(program: WorkoutProgram): Promise<void>
       doc.setTextColor(15, 23, 42);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9.5);
-      doc.text(`Sets: ${item.sets}   |   Reps: ${item.reps}   |   Rest: ${item.restSeconds}s`, margin + 12, y + 30);
+      doc.text(rest ? `${dose}   |   ${rest}` : dose, margin + 12, y + 30);
 
       // Target Muscles
       doc.setFont('helvetica', 'normal');
@@ -179,8 +247,30 @@ export async function generateWorkoutPdf(program: WorkoutProgram): Promise<void>
       y += boxHeight + 8;
     });
 
+    renderRoutine('COOL-DOWN', day.cooldown, day.cooldownMinutes);
     y += 10;
   });
+
+  // --- PROGRESSION ---
+  if (program.progression) {
+    const lines = [...program.progression.weeks, program.progression.rule];
+    checkPageBreak(30 + lines.length * 12);
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text('HOW THE PLAN PROGRESSES (4-WEEK CYCLE)', margin, y + 10);
+    y += 18;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(51, 65, 85);
+    lines.forEach((line) => {
+      const wrapped = doc.splitTextToSize(line, contentWidth);
+      checkPageBreak(wrapped.length * 11);
+      doc.text(wrapped, margin, y + 8);
+      y += wrapped.length * 11;
+    });
+    y += 12;
+  }
 
   // --- FOOTER & DISCLAIMER ---
   checkPageBreak(50);

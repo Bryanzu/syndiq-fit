@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useMemo, useState, Suspense } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { WorkoutProgram, WorkoutExerciseItem, Exercise, MuscleGroup } from '@/types/workout';
+import { WorkoutProgram, WorkoutExerciseItem, WorkoutDay, Exercise, MuscleGroup } from '@/types/workout';
 import { loadActiveProgram, saveActiveProgram, clearActiveProgram } from '@/lib/storage';
 import { decodeProfileFromQuery, encodeProfileToQuery } from '@/lib/share';
 import { generateWorkoutProgram } from '@/engine/programAssembler';
@@ -17,7 +17,21 @@ import { ExerciseSwapModal } from '@/components/program/ExerciseSwapModal';
 import { VideoModal } from '@/components/program/VideoModal';
 import { ShareQrModal } from '@/components/program/ShareQrModal';
 import { BodyFigure } from '@/components/body/BodyFigure';
-import { adaptExerciseVolume, calculateWorkoutDuration } from '@/engine/volumeRules';
+import { calculateWorkoutDuration } from '@/engine/volumeRules';
+import { dayBlocks, estimateDayMinutes } from '@/engine/sessionTiming';
+import { progressDay, weekOfCycle } from '@/engine/progression';
+import { equipmentNeededFor } from '@/engine/equipmentNames';
+import { swapPrescription } from '@/lib/swapPrescription';
+import { SessionEntry, lastFeel, loadWorkoutLog, logSession, setSessionFeel, toLocalISODate } from '@/lib/progress';
+import { WORKOUT_LOGGED_EVENT } from '@/lib/workoutSession';
+import {
+  BlockHeading,
+  CompletionSection,
+  RebuildNote,
+  RoutineSection,
+  SectionHeading,
+  SessionOverview,
+} from '@/components/program/SessionSections';
 import { Sheet } from '@/components/ui/Sheet';
 import { toast } from '@/components/ui/Toaster';
 import { useWorkoutSession } from '@/context/WorkoutSessionContext';
@@ -92,6 +106,24 @@ function ProgramContent() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
 
+  // The workout log: when each day was last done and how it felt, which moves the next session a step
+  const [log, setLog] = useState<SessionEntry[]>([]);
+  useEffect(() => {
+    const refresh = () => setLog(loadWorkoutLog());
+    refresh();
+    window.addEventListener(WORKOUT_LOGGED_EVENT, refresh);
+    return () => window.removeEventListener(WORKOUT_LOGGED_EVENT, refresh);
+  }, []);
+
+  // Progression applies to plans built with blocks; older plans are shown as they were saved
+  const trainedDay = useMemo<WorkoutDay | null>(() => {
+    if (!program) return null;
+    const day = program.days[activeDayIndex] || program.days[0];
+    if (!day) return null;
+    if (!program.version || !day.blocks?.length) return day;
+    return progressDay(day, weekOfCycle(program.createdAt), lastFeel(program, log));
+  }, [program, activeDayIndex, log]);
+
   // Load active plan from query param or localStorage
   useEffect(() => {
     const q = searchParams.get('p');
@@ -128,56 +160,54 @@ function ProgramContent() {
     }
   };
 
-  // Handle Exercise Swap
+  // Handle Exercise Swap: the new move takes the slot's place in its block
   const handleSelectAlternative = (newExercise: Exercise) => {
     if (!program || !selectedItemForSwap) return;
 
     const currentDay = program.days[activeDayIndex];
     if (!currentDay) return;
+    const slot = selectedItemForSwap;
+    const index = currentDay.exercises.findIndex((x) => x.exercise.id === slot.exercise.id && x.block === slot.block);
+    if (index === -1) return;
 
     // Defensive duplicate check: exercise cannot already be in today's routine (excluding the replaced slot)
-    const isDuplicate = currentDay.exercises.some(
-      (item) => item.exercise.id === newExercise.id && item.exercise.id !== selectedItemForSwap.exercise.id
-    );
+    const isDuplicate = currentDay.exercises.some((item, i) => i !== index && item.exercise.id === newExercise.id);
     if (isDuplicate) {
       toast(`${newExercise.name} is already in today's session. Pick a different exercise.`);
       return;
     }
 
-    // Adapt volume specifically for the chosen alternative and lifter profile
-    const volume = adaptExerciseVolume(newExercise, program.userProfile);
+    const base = currentDay.exercises[index];
+    const format = currentDay.blocks?.find((b) => b.id === base.block)?.format;
+    const updatedExercises: WorkoutExerciseItem[] = currentDay.exercises.map((item, i) =>
+      i === index
+        ? {
+            ...item,
+            exercise: newExercise,
+            ...swapPrescription(base, newExercise, program.userProfile, format),
+            isSubstituted: true,
+            substitutionReason: 'Your swap',
+          }
+        : item
+    );
 
-    const updatedExercises: WorkoutExerciseItem[] = currentDay.exercises.map((item) => {
-      if (item.exercise.id === selectedItemForSwap.exercise.id) {
-        return {
-          ...item,
-          exercise: newExercise,
-          sets: volume.sets,
-          reps: volume.reps,
-          restSeconds: volume.restSeconds,
-          intensityNote: volume.intensityNote || item.intensityNote,
-          isSubstituted: true,
-          substitutionReason: 'Your swap',
-        };
+    const updatedDay: WorkoutDay = { ...currentDay, exercises: updatedExercises };
+    if (currentDay.blocks?.length) {
+      updatedDay.estimatedDuration = estimateDayMinutes(updatedDay);
+      if (currentDay.style) {
+        updatedDay.equipmentNeeded = equipmentNeededFor(
+          [...updatedExercises.map((i) => i.exercise), ...(currentDay.warmup ?? []).map((i) => i.exercise)],
+          currentDay.style
+        );
       }
-      return item;
-    });
-
-    // Accurately recalculate the workout duration for this day based on new exercises
-    const newDuration = calculateWorkoutDuration(updatedExercises);
+    } else {
+      // Plans saved before blocks existed keep their own estimate
+      updatedDay.estimatedDuration = calculateWorkoutDuration(updatedExercises);
+    }
 
     const updatedDays = [...program.days];
-    updatedDays[activeDayIndex] = {
-      ...currentDay,
-      exercises: updatedExercises,
-      estimatedDuration: newDuration,
-    };
-
-    const updatedProgram = {
-      ...program,
-      days: updatedDays,
-    };
-
+    updatedDays[activeDayIndex] = updatedDay;
+    const updatedProgram = { ...program, days: updatedDays };
     setProgram(updatedProgram);
     saveActiveProgram(updatedProgram);
   };
@@ -233,7 +263,7 @@ function ProgramContent() {
               No active <strong className="font-semibold">workout program</strong>
             </h1>
             <p className="text-sm sm:text-base text-white/75 max-w-lg leading-relaxed">
-              Answer eight questions and your week is ready. Your last answers are saved.
+              Answer nine quick questions and your week is ready. Your last answers are saved.
             </p>
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <Link href="/questionnaire" className="btn-primary px-7">
@@ -249,7 +279,34 @@ function ProgramContent() {
     );
   }
 
-  const currentDay = program.days[activeDayIndex] || program.days[0];
+  const baseDay = program.days[activeDayIndex] || program.days[0];
+  const dayIndex = program.days.indexOf(baseDay);
+  // The day as it is trained this week: the cycle's step, moved by how the last session felt
+  const week = weekOfCycle(program.createdAt);
+  const feel = lastFeel(program, log);
+  const currentDay = trainedDay ?? baseDay;
+  const blocks = dayBlocks(currentDay);
+  const lastDone = [...log]
+    .filter((e) => e.dayNumber === currentDay.dayNumber && Date.parse(e.completedAt) >= Date.parse(program.createdAt))
+    .pop();
+
+  const startWorkout = () => workout.start(program, dayIndex, currentDay);
+  const logWithoutPlayer = () => {
+    logSession({
+      date: toLocalISODate(),
+      dayNumber: currentDay.dayNumber,
+      title: currentDay.title,
+      durationMin: currentDay.estimatedDuration,
+      setsCompleted: currentDay.exercises.reduce((n, i) => n + i.sets, 0),
+      programId: program.id,
+    });
+    window.dispatchEvent(new Event(WORKOUT_LOGGED_EVENT));
+    toast(`Day ${currentDay.dayNumber} marked as done`);
+  };
+  const rateToday = (f: 'easy' | 'right' | 'hard') => {
+    setSessionFeel(toLocalISODate(), currentDay.dayNumber, f);
+    window.dispatchEvent(new Event(WORKOUT_LOGGED_EVENT));
+  };
 
   // Derive muscle highlights for body map
   const activeDayPrimary = hoveredPrimary.length > 0 ? hoveredPrimary : currentDay.focusMuscles;
@@ -288,46 +345,98 @@ function ProgramContent() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          <div className="lg:col-span-7 min-w-0">
-            <div className="flex items-baseline justify-between gap-3 pb-1">
-              <h3 className="text-base sm:text-lg font-semibold text-gym-text">
-                {currentDay.title.replace(/^Day \d+\s*[—–-]\s*/, '')}
-              </h3>
-              <span className="t-small shrink-0">
-                {currentDay.exercises.length} exercises · ~{currentDay.estimatedDuration} min
-              </span>
+          <div className="lg:col-span-7 min-w-0 space-y-9">
+            <div className="space-y-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="text-base sm:text-lg font-semibold text-gym-text">
+                  {currentDay.title.replace(/^Day \d+\s*[—–-]\s*/, '')}
+                </h3>
+                <span className="t-small shrink-0">
+                  {currentDay.exercises.length} exercises · ~{currentDay.estimatedDuration} min
+                </span>
+              </div>
+              <button type="button" onClick={startWorkout} className="btn-primary w-full sm:w-auto sm:px-7">
+                <Play className="w-4 h-4 fill-current" />
+                {workout.isActiveFor(currentDay) ? 'Resume workout' : 'Start workout'}
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => workout.start(program, program.days.indexOf(currentDay))}
-              className="btn-primary mt-3 w-full sm:w-auto sm:px-7"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              {workout.isActiveFor(currentDay) ? 'Resume workout' : 'Start workout'}
-            </button>
+            {program.version ? (
+              <SessionOverview program={program} day={currentDay} week={week} feel={feel} />
+            ) : (
+              <RebuildNote />
+            )}
 
-            <div className="divide-line">
-              {currentDay.exercises.map((item, idx) => (
-                <ExerciseCard
-                  key={`${item.exercise.id}-${idx}`}
-                  item={item}
-                  index={idx}
-                  onOpenDetails={() => openDetails(item, idx)}
-                  morphName={morphIndex === idx ? 'exercise-surface' : undefined}
-                  onOpenVideo={() => setSelectedExerciseForVideo(item.exercise)}
-                  onOpenSwap={() => setSelectedItemForSwap(item)}
-                  onHoverMuscles={(pri, sec) => {
-                    setHoveredPrimary(pri);
-                    setHoveredSecondary(sec);
-                  }}
-                  onLeaveMuscles={() => {
-                    setHoveredPrimary([]);
-                    setHoveredSecondary([]);
-                  }}
-                />
+            {currentDay.warmup && currentDay.warmup.length > 0 && (
+              <RoutineSection
+                step="02"
+                title="Warm-up"
+                items={currentDay.warmup}
+                minutes={currentDay.warmupMinutes}
+                intro="Raises your heart rate, loosens the joints you are about to use and wakes up the muscles that work today."
+                onOpenVideo={(it) => setSelectedExerciseForVideo(it.exercise)}
+              />
+            )}
+
+            <section aria-labelledby="main-workout-title">
+              <SectionHeading
+                step={program.version ? '03' : '01'}
+                id="main-workout-title"
+                title="Main workout"
+                aside={`${currentDay.exercises.length} exercises`}
+              />
+              {blocks.map(({ block, items }) => (
+                <div key={block.id}>
+                  <BlockHeading block={block} showLabel={blocks.length > 1 || block.format !== 'straight'} />
+                  <div className="divide-line">
+                    {items.map((item) => {
+                      const idx = currentDay.exercises.indexOf(item);
+                      return (
+                        <ExerciseCard
+                          key={`${item.exercise.id}-${idx}`}
+                          item={item}
+                          index={idx}
+                          format={block.format}
+                          onOpenDetails={() => openDetails(item, idx)}
+                          morphName={morphIndex === idx ? 'exercise-surface' : undefined}
+                          onOpenVideo={() => setSelectedExerciseForVideo(item.exercise)}
+                          onOpenSwap={() => setSelectedItemForSwap(item)}
+                          onHoverMuscles={(pri, sec) => {
+                            setHoveredPrimary(pri);
+                            setHoveredSecondary(sec);
+                          }}
+                          onLeaveMuscles={() => {
+                            setHoveredPrimary([]);
+                            setHoveredSecondary([]);
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
               ))}
-            </div>
+            </section>
+
+            {currentDay.cooldown && currentDay.cooldown.length > 0 && (
+              <RoutineSection
+                step="04"
+                title="Cool-down"
+                items={currentDay.cooldown}
+                minutes={currentDay.cooldownMinutes}
+                intro="Brings your breathing and heart rate down slowly, then stretches what you trained. Breathe out as you ease into each stretch."
+                onOpenVideo={(it) => setSelectedExerciseForVideo(it.exercise)}
+              />
+            )}
+
+            {program.version ? (
+              <CompletionSection
+                last={lastDone}
+                active={workout.isActiveFor(currentDay)}
+                onStart={startWorkout}
+                onLog={logWithoutPlayer}
+                onRate={rateToday}
+              />
+            ) : null}
           </div>
 
           <div className="lg:col-span-5 min-w-0 lg:sticky lg:top-24 space-y-4">
@@ -358,6 +467,7 @@ function ProgramContent() {
         isOpen={Boolean(selectedItemForDetails)}
         onClose={closeDetails}
         morph={sheetMorph}
+        format={currentDay.blocks?.find((b) => b.id === selectedItemForDetails?.block)?.format}
         onOpenVideo={() => {
           if (selectedItemForDetails) {
             setSelectedExerciseForVideo(selectedItemForDetails.exercise);
@@ -383,6 +493,13 @@ function ProgramContent() {
         item={selectedItemForSwap}
         profile={program.userProfile}
         currentWorkoutExercises={currentDay.exercises}
+        style={currentDay.style}
+        prescribe={(ex) => {
+          const slot = selectedItemForSwap!;
+          const base = baseDay.exercises.find((x) => x.exercise.id === slot.exercise.id && x.block === slot.block) ?? slot;
+          const format = currentDay.blocks?.find((b) => b.id === slot.block)?.format;
+          return swapPrescription(base, ex, program.userProfile, format);
+        }}
         isOpen={Boolean(selectedItemForSwap)}
         onClose={() => setSelectedItemForSwap(null)}
         onSelectAlternative={handleSelectAlternative}

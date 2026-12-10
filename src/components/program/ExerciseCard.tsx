@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
-import { WorkoutExerciseItem, MuscleGroup } from '@/types/workout';
-import { exercisePhoto } from '@/lib/photos';
+import { BlockFormat, WorkoutExerciseItem, MuscleGroup } from '@/types/workout';
+import { ExerciseImage } from './ExerciseImage';
+import { doseLabels } from '@/lib/doseLabels';
 import { Play, ArrowRightLeft, ChevronRight, ShieldAlert } from 'lucide-react';
 
 interface ExerciseCardProps {
@@ -16,6 +16,8 @@ interface ExerciseCardProps {
   onLeaveMuscles?: () => void;
   /** Set while this row is morphing into (or out of) its detail sheet */
   morphName?: string;
+  /** How the item's block runs, which decides how its numbers read */
+  format?: BlockFormat;
 }
 
 const formatMuscle = (m: MuscleGroup) =>
@@ -34,8 +36,10 @@ export function ExerciseCard({
   onHoverMuscles,
   onLeaveMuscles,
   morphName,
+  format = 'straight',
 }: ExerciseCardProps) {
   const exercise = item.exercise;
+  const { dose, rest } = doseLabels(item, format);
 
   return (
     <article
@@ -45,8 +49,8 @@ export function ExerciseCard({
       className="py-4 sm:py-5"
     >
       <div className="flex items-start gap-3.5 sm:gap-4">
-        <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl sm:size-20" aria-hidden>
-          <Image src={exercisePhoto(exercise)} alt="" fill sizes="80px" className="object-cover" />
+        <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl bg-white sm:size-20" aria-hidden>
+          <ExerciseImage exercise={exercise} fit="cover" />
           <span className="absolute left-1 top-1 flex size-5 items-center justify-center rounded-full bg-black/65 text-[11px] font-bold tabular-nums text-white">
             {index + 1}
           </span>
@@ -80,12 +84,14 @@ export function ExerciseCard({
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="glass-inset rounded-full px-3 py-1.5 text-[13px] font-bold tabular-nums text-gym-text">
-              {item.sets} × <span className="text-gym-limeDark dark:text-gym-lime">{item.reps}</span>
+            <span className="glass-inset rounded-full px-3 py-1.5 text-[13px] font-bold tabular-nums text-gym-limeDark dark:text-gym-lime">
+              {dose}
             </span>
-            <span className="glass-inset rounded-full px-3 py-1.5 text-[13px] font-medium tabular-nums text-gym-textMuted">
-              {item.restSeconds}s rest
-            </span>
+            {rest && (
+              <span className="glass-inset rounded-full px-3 py-1.5 text-[13px] font-medium tabular-nums text-gym-textMuted">
+                {rest}
+              </span>
+            )}
             <button type="button" onClick={onOpenVideo} className="btn-primary btn-sm !min-h-[36px] !px-3.5">
               <Play className="h-3.5 w-3.5 fill-current" /> Demo
             </button>

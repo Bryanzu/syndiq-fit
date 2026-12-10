@@ -1,12 +1,11 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Image from 'next/image';
-import { exercisePhoto } from '@/lib/photos';
+import { ExerciseImage } from '@/components/program/ExerciseImage';
 import { Play } from 'lucide-react';
 import { MuscleGroup, Exercise } from '@/types/workout';
 import { getExercisesByMuscle } from '@/data/exercises';
-import { orderForBuild } from '@/engine/gluteFocus';
+import { orderForMuscle } from '@/engine/gluteFocus';
 import { BodyBuild, BodyFigure, BodyView, FRONT_MUSCLES, BACK_MUSCLES } from '@/components/body/BodyFigure';
 import { loadSavedProfile } from '@/lib/storage';
 import { VideoModal } from '@/components/program/VideoModal';
@@ -71,8 +70,8 @@ export default function MuscleMapPage() {
   }, [load]);
 
   const hasHistory = Object.values(load).some((l) => (l?.setsThisWeek ?? 0) > 0);
-  // Same muscle, different order: the female list leads with glute work
-  const exercises = useMemo(() => orderForBuild(getExercisesByMuscle(selected), build), [selected, build]);
+  // Moves led by the chosen muscle first; the same list whichever figure is showing
+  const exercises = useMemo(() => orderForMuscle(getExercisesByMuscle(selected), selected), [selected]);
   const selectedLoad = load[selected];
   const group = GROUPS.find((g) => g.muscles.includes(selected)) ?? GROUPS[0];
 
@@ -205,7 +204,7 @@ export default function MuscleMapPage() {
               {exercises.map((ex, i) => (
                 <li key={ex.id} className="flex items-center gap-3 py-3" style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
                   <span className="relative size-12 shrink-0 overflow-hidden rounded-2xl" aria-hidden>
-                    <Image src={exercisePhoto(ex)} alt="" fill sizes="48px" className="object-cover" />
+                    <ExerciseImage exercise={ex} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-semibold text-gym-text">{ex.name}</p>
