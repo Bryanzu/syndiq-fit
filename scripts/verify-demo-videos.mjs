@@ -1,11 +1,14 @@
-// Checks every exercise demo video in src/data/exerciseVideos.ts still exists and still allows embedding.
+// Checks every exercise demo video (src/data/exerciseVideos.ts and the Shorts and quick guides in
+// src/data/exerciseVideoChoices.ts) still exists and still allows embedding.
 // Needs network access, not the dev server:  npm run verify:videos
 // A failing id should be replaced with another checked video, or removed so the exercise falls back to a search.
 import fs from 'node:fs';
 import path from 'node:path';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-const source = fs.readFileSync(path.resolve('./src/data/exerciseVideos.ts'), 'utf8');
+const source = ['./src/data/exerciseVideos.ts', './src/data/exerciseVideoChoices.ts']
+  .map((file) => fs.readFileSync(path.resolve(file), 'utf8'))
+  .join('\n');
 const entries = [...source.matchAll(/^\s*'([^']+)': \{ id: '([^']+)'/gm)].map((m) => ({ exercise: m[1], id: m[2] }));
 
 async function get(url) {

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Sheet } from '@/components/ui/Sheet';
 import { Exercise } from '@/types/workout';
 import { X, ExternalLink, Loader2 } from 'lucide-react';
-import { demoLink, demoVideo, youtubeEmbedUrl, youtubeThumbnailUrl } from '@/lib/demoVideo';
+import { DEMO_LABELS, demoLink, demoVideos, youtubeEmbedUrl, youtubeThumbnailUrl, youtubeWatchUrl } from '@/lib/demoVideo';
 
 interface VideoModalProps {
   exercise: Exercise | null;
@@ -16,13 +16,21 @@ const formatLength = (seconds?: number) =>
   seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
 
 /**
- * The exercise demo. Plays the exercise's YouTube video inside the sheet (privacy-enhanced embed);
- * an exercise without one gets a YouTube search link instead.
+ * The exercise demo. Plays the exercise's YouTube videos inside the sheet (privacy-enhanced embed):
+ * a Short first, then a short how-to, then the full video from the moment the exercise is shown.
+ * An exercise without one gets a YouTube search link instead.
  * The player is only mounted while the sheet is open, so nothing loads from YouTube until then.
  */
 export function VideoModal({ exercise, isOpen, onClose }: VideoModalProps) {
-  const video = exercise ? demoVideo(exercise) : null;
+  const videos = exercise ? demoVideos(exercise) : [];
+  const [choice, setChoice] = useState(0);
   const [playerReady, setPlayerReady] = useState(false);
+  const video = videos[Math.min(choice, videos.length - 1)] ?? null;
+
+  // A new exercise starts on its first demo
+  useEffect(() => {
+    setChoice(0);
+  }, [exercise?.id, isOpen]);
 
   useEffect(() => {
     setPlayerReady(false);
@@ -30,18 +38,54 @@ export function VideoModal({ exercise, isOpen, onClose }: VideoModalProps) {
 
   if (!isOpen || !exercise) return null;
 
-  const link = demoLink(exercise);
+  const link = video ? youtubeWatchUrl(video.id, video) : demoLink(exercise);
   const cues = exercise.instructions.slice(0, 3);
   const credit = video
-    ? [video.channel && `Video by ${video.channel}`, formatLength(video.seconds)].filter(Boolean).join(' · ')
+    ? [
+        video.channel && `Video by ${video.channel}`,
+        formatLength(video.seconds),
+        video.start ? `starts at ${formatLength(video.start)}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
     : 'Opens a YouTube search';
 
   return (
     <Sheet isOpen={isOpen} onClose={onClose} labelledBy="video-modal-title" zClass="z-[150]" maxWidth="max-w-3xl">
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-gym-cardAlt modal-content-scroll">
-        {/* Player */}
-        <div className="px-3 pt-1 sm:px-5 sm:pt-5">
-          <div className="relative aspect-video w-full overflow-hidden rounded-[20px] bg-black" data-demo-player={video ? 'embed' : 'search'}>
+        {/* Which demo: Short, quick guide, full video */}
+        {videos.length > 1 && (
+          <div className="px-3 pt-1 sm:px-5 sm:pt-5">
+            <div role="tablist" aria-label="Demo videos" className="glass-inset grid gap-1 rounded-full p-1" style={{ gridTemplateColumns: `repeat(${videos.length}, minmax(0, 1fr))` }}>
+              {videos.map((v, i) => {
+                const on = v.id === video?.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => setChoice(i)}
+                    className={`min-h-[44px] rounded-full px-2 text-sm font-semibold transition-colors ${
+                      on ? 'bg-gym-lime text-gym-ink' : 'text-gym-text hover:bg-gym-cardInner'
+                    }`}
+                  >
+                    {DEMO_LABELS[v.kind]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Player: tall for a Short, wide for the rest */}
+        <div className={`px-3 sm:px-5 ${videos.length > 1 ? 'pt-3' : 'pt-1 sm:pt-5'}`}>
+          <div
+            className={`relative overflow-hidden rounded-[20px] bg-black ${
+              video?.short ? 'mx-auto aspect-[9/16] h-[min(62vh,560px)]' : 'aspect-video w-full'
+            }`}
+            data-demo-player={video ? 'embed' : 'search'}
+          >
             {video ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element -- YouTube's own thumbnail, shown until the player paints */}
@@ -53,7 +97,7 @@ export function VideoModal({ exercise, isOpen, onClose }: VideoModalProps) {
                 />
                 <iframe
                   key={video.id}
-                  src={youtubeEmbedUrl(video.id)}
+                  src={youtubeEmbedUrl(video.id, video.start)}
                   title={`${exercise.name} demo`}
                   className="absolute inset-0 h-full w-full border-0"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
