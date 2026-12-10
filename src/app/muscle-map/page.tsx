@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ExerciseImage } from '@/components/program/ExerciseImage';
 import { Play } from 'lucide-react';
 import { MuscleGroup, Exercise } from '@/types/workout';
@@ -24,9 +24,6 @@ const GROUPS: { name: string; muscles: MuscleGroup[] }[] = [
 /** Sets in a week at which a muscle shows at full brightness */
 const FULL_BRIGHTNESS_SETS = 10;
 
-/** The muscle each build opens on, until the user picks one */
-const START_MUSCLE: Record<BodyBuild, MuscleGroup> = { male: 'chest', female: 'glutes' };
-
 const formatMuscle = (m: MuscleGroup) =>
   m.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
@@ -34,22 +31,14 @@ export default function MuscleMapPage() {
   const [selected, setSelected] = useState<MuscleGroup>('chest');
   const [view, setView] = useState<BodyView>('front');
   const [build, setBuild] = useState<BodyBuild>('male');
-  const pickedMuscle = useRef(false);
 
-  // The female build opens on the glutes, the male on the chest, until a muscle is picked
-  const changeBuild = (next: BodyBuild) => {
-    setBuild(next);
-    if (pickedMuscle.current) return;
-    const muscle = START_MUSCLE[next];
-    setSelected(muscle);
-    setView(FRONT_MUSCLES.includes(muscle) ? 'front' : 'back');
-  };
+  // The figure only changes the drawing: the chosen muscle and its list stay the same
+  const changeBuild = (next: BodyBuild) => setBuild(next);
 
   // Start with the build from the user's questionnaire answers, if they have any
   useEffect(() => {
     const gender = loadSavedProfile()?.gender;
-    if (gender) changeBuild(gender);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (gender) setBuild(gender);
   }, []);
   const [videoExercise, setVideoExercise] = useState<Exercise | null>(null);
   const [load, setLoad] = useState<Partial<Record<MuscleGroup, MuscleLoad>>>({});
@@ -77,7 +66,6 @@ export default function MuscleMapPage() {
 
   // Choosing a muscle that is only on the other side turns the figure around
   const select = (muscle: MuscleGroup) => {
-    pickedMuscle.current = true;
     setSelected(muscle);
     const visible = view === 'front' ? FRONT_MUSCLES : BACK_MUSCLES;
     if (!visible.includes(muscle)) setView(view === 'front' ? 'back' : 'front');
