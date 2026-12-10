@@ -2,9 +2,26 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Check, ChevronRight, Dumbbell, House, LayoutGrid, Mars, PersonStanding, Venus } from 'lucide-react';
+import {
+  Activity,
+  Building2,
+  Check,
+  ChevronRight,
+  CircleOff,
+  Dumbbell,
+  Flame,
+  Flower2,
+  HeartPulse,
+  House,
+  Mars,
+  PersonStanding,
+  Repeat,
+  Spline,
+  Venus,
+} from 'lucide-react';
 import { ExperienceLevel, FitnessGoal, Gender, TrainingFrequency, WorkoutDuration } from '@/types/questionnaire';
-import { InjuryArea } from '@/types/workout';
+import { InjuryArea, WorkoutDay, WorkoutProgram, WorkoutStyle } from '@/types/workout';
+import { ALL_STYLES, STYLE_BLURBS, STYLE_LABELS, suggestedStyles } from '@/engine/styleRules';
 import { SyndiqEquipmentId } from '@/types/equipment';
 import {
   DURATION_OPTIONS,
@@ -34,6 +51,12 @@ export interface WorkoutAnswers {
   /** Never contains 'none'; an empty list means nothing hurts */
   injuries: InjuryArea[];
   injuryNotes: string;
+  /** Ways of training, most wanted first */
+  styles: WorkoutStyle[];
+  /** Set once the person picks styles themselves; until then they follow the goal */
+  stylesChosen: boolean;
+  /** No jumping anywhere in the plan */
+  lowImpact: boolean;
 }
 
 export interface StepProps {
@@ -53,7 +76,7 @@ export function SexStep({ answers, update, autoNext }: StepProps) {
   ];
   return (
     <>
-      <FlowTitle title="What's your sex?" sub="It shapes your starting volume and your body map." />
+      <FlowTitle title="What's your sex?" sub="Used for your body map. Your plan comes from your goals and choices, not your sex." />
       <div role="radiogroup" aria-label="Sex" className="grid grid-cols-2 gap-4">
         {options.map((o) => (
           <ChoiceTile
@@ -70,7 +93,7 @@ export function SexStep({ answers, update, autoNext }: StepProps) {
           />
         ))}
       </div>
-      <p className="pt-6 text-center text-[13px] text-gym-textMuted">Eight quick questions. You can redo them any time.</p>
+      <p className="pt-6 text-center text-[13px] text-gym-textMuted">Nine quick questions. You can redo them any time.</p>
     </>
   );
 }
@@ -103,8 +126,8 @@ function LevelMeter({ level }: { level: number }) {
 export function ExperienceStep({ answers, update, autoNext }: StepProps) {
   return (
     <>
-      <FlowTitle title="How long have you been lifting?" sub="It decides how much work each session holds." />
-      <div role="radiogroup" aria-label="Lifting experience" className="flex flex-col gap-2.5">
+      <FlowTitle title="How much have you trained?" sub="It sets how hard and how long each session is." />
+      <div role="radiogroup" aria-label="Training experience" className="flex flex-col gap-2.5">
         {EXPERIENCE_OPTIONS.map((o, i) => (
           <ChoiceRow
             key={o.value}
@@ -195,11 +218,91 @@ export function GoalStep({ answers, update }: StepProps) {
 }
 
 /* ------------------------------------------------------------------ */
+const STYLE_ICONS: Record<WorkoutStyle, React.ReactNode> = {
+  strength: <Dumbbell className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  hiit: <Flame className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  full_body: <PersonStanding className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  functional: <Repeat className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  cardio: <HeartPulse className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  low_impact: <Flower2 className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+};
+
+export function StyleStep({ answers, update }: StepProps) {
+  const suggested = suggestedStyles(answers.goal);
+  const toggle = (style: WorkoutStyle) => {
+    const on = answers.styles.includes(style);
+    // Keep at least one style; the order of picking is the order of preference
+    const styles = on ? answers.styles.filter((s) => s !== style) : [...answers.styles, style];
+    if (styles.length > 0) update({ styles, stylesChosen: true });
+  };
+  return (
+    <>
+      <FlowTitle title="How do you like to train?" sub="Pick one or mix a few. Your first pick leads the week." />
+      <div role="group" aria-label="Training styles" className="flex flex-col gap-2">
+        {ALL_STYLES.map((style) => {
+          const rank = answers.styles.indexOf(style);
+          return (
+            <ChoiceRow
+              key={style}
+              multi
+              selected={rank >= 0}
+              rank={answers.styles.length > 1 && rank >= 0 ? rank + 1 : undefined}
+              onSelect={() => toggle(style)}
+              label={STYLE_LABELS[style]}
+              sub={STYLE_BLURBS[style]}
+              leading={
+                <span
+                  className={`flex size-11 shrink-0 items-center justify-center rounded-full ${
+                    rank >= 0 ? 'bg-gym-lime text-gym-ink' : 'bg-white/15 text-gym-text'
+                  }`}
+                >
+                  {STYLE_ICONS[style]}
+                </span>
+              }
+            />
+          );
+        })}
+      </div>
+      {!answers.stylesChosen && (
+        <p className="px-2 pt-3 text-[13px] text-gym-textMuted" aria-live="polite">
+          Suggested for your goal: {suggested.map((s) => STYLE_LABELS[s].toLowerCase().replace('hiit', 'HIIT')).join(' and ')}.
+        </p>
+      )}
+      <div className="glass mt-4 flex min-h-[72px] items-center gap-3.5 rounded-[28px] py-3 pl-5 pr-4">
+        <Activity className="h-5 w-5 shrink-0 text-gym-text" strokeWidth={2.2} aria-hidden />
+        <span className="flex-1">
+          <span className="block text-base font-semibold text-gym-text">Keep it low impact</span>
+          <span className="block text-[13px] text-gym-textMuted">No jumping anywhere, easier on joints</span>
+        </span>
+        <Switch label="Keep it low impact" checked={answers.lowImpact} onChange={(lowImpact) => update({ lowImpact })} />
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 const DAY_CHOICES = [2, 3, 4, 5, 6] as const;
 
-export function DaysStep({ answers, update }: StepProps) {
+/** A plan built from the answers so far, so these steps can describe the real week */
+type PreviewProps = StepProps & { preview?: WorkoutProgram | null };
+
+/** Only strength chosen: the classic splits (upper/lower, push/pull/legs) describe the week */
+const isStrengthOnly = (p: WorkoutProgram) => (p.styles ?? ['strength']).every((s) => s === 'strength');
+
+const dayStyleName = (d: WorkoutDay) =>
+  /recovery/i.test(d.title) ? 'Recovery' : d.style ? STYLE_LABELS[d.style].replace('Pilates & low impact', 'Low impact') : 'Strength';
+
+export function DaysStep({ answers, update, preview }: PreviewProps) {
   const auto = answers.frequency === 'recommend';
-  const shown = FREQUENCY_OPTIONS.find((o) => o.value === answers.frequency) ?? FREQUENCY_OPTIONS[0];
+  const option = FREQUENCY_OPTIONS.find((o) => o.value === answers.frequency) ?? FREQUENCY_OPTIONS[0];
+  // Mixed styles: the week day by day, as the planner lays it out
+  const shown =
+    preview && !isStrengthOnly(preview)
+      ? {
+          label: auto ? `We will pick: ${preview.days.length} days` : 'Your week',
+          description: preview.days.map(dayStyleName).join(' · '),
+        }
+      : option;
   return (
     <>
       <FlowTitle title="How many days a week?" sub="Pick what you can keep up, not your best week." />
@@ -254,8 +357,18 @@ export function DaysStep({ answers, update }: StepProps) {
 /* ------------------------------------------------------------------ */
 const DURATIONS = DURATION_OPTIONS.map((o) => o.value);
 
-export function LengthStep({ answers, update }: StepProps) {
+export function LengthStep({ answers, update, preview }: PreviewProps) {
   const option = DURATION_OPTIONS.find((o) => o.value === answers.duration) ?? DURATION_OPTIONS[2];
+  // What the plan actually holds at this length, warm-up and cool-down included
+  const first = preview?.days[0];
+  const capped = (preview?.days ?? []).filter((d) => d.targetMinutes && d.targetMinutes < answers.duration);
+  const cappedNames = [...new Set(capped.map(dayStyleName))];
+  const description = first
+    ? `Day 1: ${first.exercises.length} exercises, about ${first.estimatedDuration} min with warm-up and cool-down.` +
+      (capped.length
+        ? ` ${cappedNames.join(' and ')} days are kept to ${Math.max(...capped.map((d) => d.targetMinutes!))} min at your level.`
+        : '')
+    : option.description;
   return (
     <>
       <FlowTitle title="How long is a session?" sub="We fit the exercises to the time you have." />
@@ -266,7 +379,7 @@ export function LengthStep({ answers, update }: StepProps) {
         </span>
         <StopPicker values={DURATIONS} value={answers.duration} onChange={(v) => update({ duration: v })} label="Minutes per session" />
         <span className="glass-inset rounded-2xl px-3.5 py-2 text-center text-[13px] font-semibold text-gym-text" aria-live="polite">
-          {option.description}
+          {description}
         </span>
       </div>
     </>
@@ -275,10 +388,12 @@ export function LengthStep({ answers, update }: StepProps) {
 
 /* ------------------------------------------------------------------ */
 const SETUP_ICONS: Record<SetupId, React.ReactNode> = {
-  gym: <Dumbbell className="h-[22px] w-[22px]" strokeWidth={2.2} />,
-  home: <House className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  none: <CircleOff className="h-[22px] w-[22px]" strokeWidth={2.2} />,
   body: <PersonStanding className="h-[22px] w-[22px]" strokeWidth={2.2} />,
-  all: <LayoutGrid className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  dumbbells: <Dumbbell className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  bands: <Spline className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  home: <House className="h-[22px] w-[22px]" strokeWidth={2.2} />,
+  gym: <Building2 className="h-[22px] w-[22px]" strokeWidth={2.2} />,
 };
 
 export function EquipmentStep({ answers, update, onFineTune }: StepProps & { onFineTune: () => void }) {
@@ -297,7 +412,7 @@ export function EquipmentStep({ answers, update, onFineTune }: StepProps & { onF
         {SETUPS.map((s) => (
           <ChoiceTile
             key={s.id}
-            className="h-[136px]"
+            className="h-[128px]"
             selected={current === s.id}
             onSelect={() => update({ equipment: s.ids })}
             label={s.label}

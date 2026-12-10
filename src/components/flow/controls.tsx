@@ -9,15 +9,15 @@ import { SPRING } from './FlowShell';
 const ON = 'border-[1.5px] border-gym-lime bg-gym-lime/15 backdrop-blur-2xl';
 const OFF = 'glass';
 
-function Tick({ on }: { on: boolean }) {
+function Tick({ on, rank }: { on: boolean; rank?: number }) {
   return on ? (
     <motion.span
       initial={{ scale: 0 }}
       animate={{ scale: 1 }}
       transition={{ type: 'spring', stiffness: 600, damping: 22 }}
-      className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-gym-lime text-gym-ink"
+      className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-gym-lime text-[13px] font-bold text-gym-ink"
     >
-      <Check className="h-[15px] w-[15px]" strokeWidth={3.4} />
+      {rank ? rank : <Check className="h-[15px] w-[15px]" strokeWidth={3.4} />}
     </motion.span>
   ) : (
     <span className="size-[26px] shrink-0 rounded-full border-[1.5px] border-white/45" />
@@ -30,14 +30,18 @@ interface ChoiceRowProps {
   label: string;
   sub?: string;
   leading?: React.ReactNode;
+  /** Several can be on at once: a checkbox in a role="group" */
+  multi?: boolean;
+  /** For an ordered multi-choice: the option's place in the order, shown in its tick */
+  rank?: number;
 }
 
-/** One option in a single-choice list. Place inside an element with role="radiogroup". */
-export function ChoiceRow({ selected, onSelect, label, sub, leading }: ChoiceRowProps) {
+/** One option in a list. Single choice: place inside role="radiogroup". Multi: role="group". */
+export function ChoiceRow({ selected, onSelect, label, sub, leading, multi, rank }: ChoiceRowProps) {
   return (
     <button
       type="button"
-      role="radio"
+      role={multi ? 'checkbox' : 'radio'}
       aria-checked={selected}
       onClick={onSelect}
       className={`tap flex min-h-[72px] w-full items-center gap-4 rounded-[26px] px-5 py-3 text-left transition-colors ${selected ? ON : OFF}`}
@@ -47,7 +51,7 @@ export function ChoiceRow({ selected, onSelect, label, sub, leading }: ChoiceRow
         <span className="block text-[17px] font-semibold text-gym-text">{label}</span>
         {sub && <span className="mt-0.5 block text-[13px] leading-snug text-gym-textMuted">{sub}</span>}
       </span>
-      <Tick on={selected} />
+      <Tick on={selected} rank={rank} />
     </button>
   );
 }

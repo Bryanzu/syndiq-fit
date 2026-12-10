@@ -2,9 +2,11 @@ import { AgeCategory, FitnessGoal, UserProfile } from '@/types/questionnaire';
 import { MealPlanProfile } from '@/types/mealPlanner';
 import { SyndiqEquipmentId } from '@/types/equipment';
 import {
-  ALL_SYNDIQ_EQUIPMENT_IDS,
   BODYWEIGHT_ONLY_IDS,
+  CALISTHENICS_IDS,
+  DUMBBELL_ONLY_IDS,
   HOME_GYM_DUMBBELLS_IDS,
+  RESISTANCE_BANDS_ONLY_IDS,
   STANDARD_COMMERCIAL_GYM_IDS,
 } from '@/data/equipment';
 
@@ -55,13 +57,15 @@ export function activityForDays(days: number): ActivityLevel {
   return 'very_active';
 }
 
-export type SetupId = 'gym' | 'home' | 'body' | 'all';
+export type SetupId = 'none' | 'body' | 'dumbbells' | 'bands' | 'home' | 'gym';
 
 export const SETUPS: { id: SetupId; label: string; sub: string; ids: SyndiqEquipmentId[] }[] = [
+  { id: 'none', label: 'No equipment', sub: 'Just you and some floor', ids: BODYWEIGHT_ONLY_IDS },
+  { id: 'body', label: 'Bodyweight only', sub: 'Plus a pull-up bar, dip bars or a mat', ids: CALISTHENICS_IDS },
+  { id: 'dumbbells', label: 'Dumbbells only', sub: 'A pair or a set', ids: DUMBBELL_ONLY_IDS },
+  { id: 'bands', label: 'Resistance bands', sub: 'Loop or handle bands', ids: RESISTANCE_BANDS_ONLY_IDS },
+  { id: 'home', label: 'Home gym', sub: 'Dumbbells, bench, bar, bands', ids: HOME_GYM_DUMBBELLS_IDS },
   { id: 'gym', label: 'Full gym', sub: 'Machines, cables, free weights', ids: STANDARD_COMMERCIAL_GYM_IDS },
-  { id: 'home', label: 'Home gym', sub: 'Dumbbells and a bench', ids: HOME_GYM_DUMBBELLS_IDS },
-  { id: 'body', label: 'Bodyweight', sub: 'No kit needed', ids: BODYWEIGHT_ONLY_IDS },
-  { id: 'all', label: 'Everything', sub: 'Every item we cover', ids: ALL_SYNDIQ_EQUIPMENT_IDS },
 ];
 
 /** Which setup a list of equipment matches exactly, or null when it has been fine-tuned */

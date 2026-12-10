@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Dumbbell } from 'lucide-react';
 import { UserProfile } from '@/types/questionnaire';
@@ -8,6 +8,7 @@ import { WorkoutProgram } from '@/types/workout';
 import { STANDARD_COMMERCIAL_GYM_IDS } from '@/data/equipment';
 import { GOAL_OPTIONS, INJURY_OPTIONS } from '@/data/questionnaireOptions';
 import { generateWorkoutProgram } from '@/engine/programAssembler';
+import { STYLE_LABELS, suggestedStyles } from '@/engine/styleRules';
 import { ARCHIVE_KEEP_DAYS, archiveActiveProgram, loadActiveProgram, loadSavedProfile, saveActiveProgram } from '@/lib/storage';
 import { toast } from '@/components/ui/Toaster';
 import { track } from '@/lib/analytics/client';
@@ -27,10 +28,11 @@ import {
   LengthStep,
   SexStep,
   StepProps,
+  StyleStep,
   WorkoutAnswers,
 } from './WorkoutSteps';
 
-const STEPS = ['sex', 'age', 'experience', 'goal', 'days', 'length', 'equipment', 'injuries'] as const;
+const STEPS = ['sex', 'age', 'experience', 'goal', 'style', 'days', 'length', 'equipment', 'injuries'] as const;
 type StepId = (typeof STEPS)[number];
 
 const PHOTO: Record<StepId | 'done', string> = {
@@ -38,6 +40,7 @@ const PHOTO: Record<StepId | 'done', string> = {
   age: '/images/fitness-hero.jpg',
   experience: '/images/training-weights.jpg',
   goal: '/images/training-weights.jpg',
+  style: '/images/fitness-hero.jpg',
   days: '/images/workout-empty.jpg',
   length: '/images/workout-empty.jpg',
   equipment: '/images/training-weights.jpg',
@@ -59,6 +62,9 @@ const DEFAULT_ANSWERS: WorkoutAnswers = {
   equipment: STANDARD_COMMERCIAL_GYM_IDS,
   injuries: [],
   injuryNotes: '',
+  styles: suggestedStyles('muscle_building'),
+  stylesChosen: false,
+  lowImpact: false,
 };
 
 function answersFromProfile(saved: UserProfile): WorkoutAnswers {
@@ -76,6 +82,10 @@ function answersFromProfile(saved: UserProfile): WorkoutAnswers {
     equipment: saved.availableEquipment?.length ? saved.availableEquipment : DEFAULT_ANSWERS.equipment,
     injuries: (saved.injuries ?? []).filter((i) => i !== 'none'),
     injuryNotes: saved.injuryNotes ?? '',
+    // Answers saved before styles were asked follow the goal until the person picks
+    styles: saved.styles?.length ? saved.styles : suggestedStyles(saved.goal ?? DEFAULT_ANSWERS.goal),
+    stylesChosen: Boolean(saved.styles?.length),
+    lowImpact: Boolean(saved.lowImpact),
   };
 }
 
@@ -92,8 +102,13 @@ function profileFromAnswers(a: WorkoutAnswers): UserProfile {
     availableEquipment: a.equipment,
     injuries: a.injuries.length ? a.injuries : ['none'],
     injuryNotes: a.injuryNotes.trim() || undefined,
+    styles: a.styles,
+    lowImpact: a.lowImpact || undefined,
   };
 }
+
+/** "strength", "strength and HIIT", "strength, HIIT and cardio" */
+const styleList = (a: WorkoutAnswers) => joinList(a.styles.map((s) => STYLE_LABELS[s].toLowerCase().replace('hiit', 'HIIT')));
 
 const injuryNames = (a: WorkoutAnswers) =>
   INJURY_OPTIONS.filter((o) => a.injuries.includes(o.id) && o.id !== 'other').map((o) => o.label.toLowerCase());
@@ -102,7 +117,9 @@ function kitLine(a: WorkoutAnswers): string {
   const setup = setupFor(a.equipment);
   if (setup === 'gym') return 'Matched to your full gym';
   if (setup === 'home') return 'Matched to your home gym';
-  if (setup === 'all') return 'Using every piece of kit';
+  if (setup === 'none') return 'No equipment needed';
+  if (setup === 'dumbbells') return 'Built around your dumbbells';
+  if (setup === 'bands') return 'Built around your bands';
   const count = a.equipment.filter((id) => id !== 'bodyweight_only').length;
   return count === 0 ? 'Bodyweight moves only' : `Matched to your ${count} pieces of kit`;
 }
@@ -111,10 +128,13 @@ function buildingLines(a: WorkoutAnswers, program: WorkoutProgram): string[] {
   const sore = injuryNames(a);
   const goal = GOAL_OPTIONS.find((g) => g.id === a.goal)?.label ?? '';
   const days = numberWord(program.days.length);
+  const styles = styleList(a);
   return [
     kitLine(a),
-    sore.length ? `Working around your ${joinList(sore)}` : `Goal: ${goal.toLowerCase()}`,
-    `${days.charAt(0).toUpperCase()}${days.slice(1)} days, ${a.duration} minutes each`,
+    `${styles.charAt(0).toUpperCase()}${styles.slice(1)}${a.lowImpact ? ', low impact' : ''} for ${goal.toLowerCase()}`,
+    sore.length
+      ? `Working around your ${joinList(sore)}`
+      : `${days.charAt(0).toUpperCase()}${days.slice(1)} days, each with a warm-up and cool-down`,
   ];
 }
 
@@ -125,7 +145,9 @@ function summaryChips(a: WorkoutAnswers, program: WorkoutProgram): string[] {
     `${program.days.length} days a week`,
     `${a.duration} min`,
     setup ? SETUPS.find((s) => s.id === setup)!.label : 'Your own kit',
+    ...a.styles.map((s) => STYLE_LABELS[s]),
   ];
+  if (a.lowImpact) chips.push('Low impact');
   if (sore.length) chips.push(`Easy on your ${joinList(sore)}`);
   return chips;
 }
@@ -156,7 +178,13 @@ export function QuestionnaireFlow() {
 
   const step: StepId = STEPS[index];
   const isLast = index === STEPS.length - 1;
-  const update = (patch: Partial<WorkoutAnswers>) => setAnswers((a) => ({ ...a, ...patch }));
+  // Until styles are picked by hand, they follow the goal
+  const update = (patch: Partial<WorkoutAnswers>) =>
+    setAnswers((a) => ({
+      ...a,
+      ...patch,
+      ...(patch.goal && !a.stylesChosen && !patch.styles ? { styles: suggestedStyles(patch.goal) } : {}),
+    }));
 
   const goTo = (to: number) => {
     window.clearTimeout(timer.current);
@@ -190,6 +218,11 @@ export function QuestionnaireFlow() {
   };
 
   const props: StepProps = { answers, update, autoNext };
+  // On the days and length steps, build the plan from the answers so far to describe the real week
+  const preview = useMemo(
+    () => (step === 'days' || step === 'length' ? generateWorkoutProgram(profileFromAnswers(answers)) : null),
+    [answers, step]
+  );
   const building = phase === 'building' && program !== null;
   const ready = phase === 'ready' && program !== null;
   const asking = phase === 'existing' && existing !== null;
@@ -289,8 +322,9 @@ export function QuestionnaireFlow() {
       {questions && step === 'age' && <AgeStep {...props} />}
       {questions && step === 'experience' && <ExperienceStep {...props} />}
       {questions && step === 'goal' && <GoalStep {...props} />}
-      {questions && step === 'days' && <DaysStep {...props} />}
-      {questions && step === 'length' && <LengthStep {...props} />}
+      {questions && step === 'style' && <StyleStep {...props} />}
+      {questions && step === 'days' && <DaysStep {...props} preview={preview} />}
+      {questions && step === 'length' && <LengthStep {...props} preview={preview} />}
       {questions && step === 'equipment' && <EquipmentStep {...props} onFineTune={() => setSheetOpen(true)} />}
       {questions && step === 'injuries' && <InjuriesStep {...props} />}
     </FlowShell>
