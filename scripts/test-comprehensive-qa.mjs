@@ -1,7 +1,7 @@
 import { exercises, getExerciseById } from '../src/data/exercises';
 import { generateWorkoutProgram } from '../src/engine/programAssembler';
 import { validateWorkoutProgram } from '../src/engine/workoutValidator';
-import { LOWER_BODY_MUSCLES, isGluteLed, orderForBuild } from '../src/engine/gluteFocus';
+import { LOWER_BODY_MUSCLES, isGluteLed, orderForMuscle } from '../src/engine/gluteFocus';
 import { BODYWEIGHT_ONLY_IDS, HOME_GYM_DUMBBELLS_IDS, ALL_SYNDIQ_EQUIPMENT_IDS } from '../src/data/equipment';
 import { isContraindicated } from '../src/engine/injuryRules';
 import { generateWeeklyMealPlan } from '../src/engine/mealPlanner/mealPlanGenerator';
@@ -10,6 +10,8 @@ import { NIGERIAN_RECIPES } from '../src/data/nigerianRecipes';
 import { exercisePhoto, mealPhoto } from '../src/lib/photos';
 import { PHOTO_CREDITS } from '../src/data/photoCredits';
 import { exerciseVideos } from '../src/data/exerciseVideos';
+import { exerciseShorts, exerciseQuickVideos } from '../src/data/exerciseVideoChoices';
+import { demoVideos, demoVideo, youtubeEmbedUrl } from '../src/lib/demoVideo';
 import path from 'path';
 import os from 'os';
 import { randomUUID } from 'crypto';
@@ -233,6 +235,29 @@ assert(
   `Demo videos: ${withVideo} of ${exercises.length} exercises have one (unknown exercises: ${strayVideos.join(', ') || 'none'}, bad ids: ${badVideoIds.join(', ') || 'none'})`
 );
 
+// Shorts and quick guides come first; a full video starts where its maker marked the technique
+const choiceLists = [exerciseShorts, exerciseQuickVideos];
+const strayChoices = choiceLists.flatMap((list) => Object.keys(list).filter((id) => !getExerciseById(id)));
+const badChoiceIds = choiceLists.flatMap((list) => Object.entries(list).filter(([, v]) => !/^[\w-]{11}$/.test(v.id)).map(([id]) => id));
+const badStarts = Object.entries(exerciseVideos)
+  .filter(([, v]) => v.start !== undefined && !(v.start > 0 && v.start < (v.seconds ?? Infinity)))
+  .map(([id]) => id);
+const pushUp = getExerciseById('push-up');
+const order = demoVideos(pushUp).map((v) => v.kind).join(' > ');
+const bench = demoVideo({ id: 'barbell-bench-press', youtubeId: '' });
+const benchFull = demoVideos(getExerciseById('barbell-bench-press')).find((v) => v.kind === 'full');
+const withAnyDemo = exercises.filter((e) => demoVideos(e).length > 0).length;
+assert(
+  strayChoices.length === 0 &&
+    badChoiceIds.length === 0 &&
+    badStarts.length === 0 &&
+    order === 'short > quick > full' &&
+    demoVideo(pushUp)?.short === true &&
+    bench !== null &&
+    youtubeEmbedUrl(benchFull.id, benchFull.start).endsWith(`&start=${benchFull.start}`),
+  `Demo order ${order}: ${Object.keys(exerciseShorts).length} Shorts, ${Object.keys(exerciseQuickVideos).length} quick guides, ${withAnyDemo} of ${exercises.length} exercises have a demo (unknown: ${strayChoices.join(', ') || 'none'}, bad ids: ${badChoiceIds.join(', ') || 'none'}, bad starts: ${badStarts.join(', ') || 'none'})`
+);
+
 const exerciseDetailModalContent = fs.readFileSync(path.resolve('./src/components/program/ExerciseDetailModal.tsx'), 'utf8');
 assert(exerciseDetailModalContent.includes('z-[100]'), 'ExerciseDetailModal uses z-[100]');
 
@@ -255,11 +280,11 @@ const uncredited = [...usedPhotos].filter((p) => !credited.has(p));
 assert(uncredited.length === 0, `Every photo in use has a credit entry (uncredited: ${uncredited.join(', ') || 'none'})`);
 
 // -----------------------------------------------------------------------------
-// TEST 8: Female glute focus
+// TEST 8: Glute focus comes from what people ask for, never from gender
 // -----------------------------------------------------------------------------
-console.log('\n--- TEST 8: Female Glute Focus ---');
+console.log('\n--- TEST 8: Preference-Based Glute Focus (No Gender Rules) ---');
 
-const sexProfile = {
+const baseProfile = {
   age: '21-30',
   experience: 'intermediate',
   goal: 'muscle_building',
@@ -268,24 +293,86 @@ const sexProfile = {
   availableEquipment: ALL_SYNDIQ_EQUIPMENT_IDS,
   injuries: ['none'],
 };
-const malePlan = generateWorkoutProgram({ ...sexProfile, gender: 'male' });
-const femalePlan = generateWorkoutProgram({ ...sexProfile, gender: 'female' });
-const lowerDays = (p) => p.days.filter((d) => d.focusMuscles.some((m) => LOWER_BODY_MUSCLES.includes(m)));
-const upperIds = (p) => JSON.stringify(p.days.filter((d) => !lowerDays(p).includes(d)).map((d) => d.exercises.map((x) => x.exercise.id)));
-const gluteSets = (p) => p.days.flatMap((d) => d.exercises).filter((x) => x.exercise.primaryMuscles.includes('glutes')).reduce((s, x) => s + x.sets, 0);
+const planShape = (p) => JSON.stringify(p.days.map((d) => [d.title, d.exercises.map((x) => [x.exercise.id, x.sets, x.reps])]));
+const malePlan = generateWorkoutProgram({ ...baseProfile, gender: 'male' });
+const femalePlan = generateWorkoutProgram({ ...baseProfile, gender: 'female' });
+assert(planShape(malePlan) === planShape(femalePlan), 'Same answers give the same plan, whatever the gender');
 
+const lowerDays = (p) => p.days.filter((d) => d.focusMuscles.some((m) => LOWER_BODY_MUSCLES.includes(m)));
+const gluteSets = (p) => p.days.flatMap((d) => d.exercises).filter((x) => x.exercise.primaryMuscles.includes('glutes')).reduce((s, x) => s + x.sets, 0);
+const glutePlan = generateWorkoutProgram({ ...baseProfile, gender: 'male', musclePreferences: ['glutes'] });
 assert(
-  lowerDays(femalePlan).every((d) => d.exercises.some((x) => isGluteLed(x.exercise))) &&
-    femalePlan.days.some((d) => d.exercises.some((x) => x.exercise.id === 'hip-thrust')) &&
-    gluteSets(femalePlan) > gluteSets(malePlan) &&
-    upperIds(femalePlan) === upperIds(malePlan),
-  `Female plan: glute-led move on every lower day, hip thrust in the week, more glute sets (${gluteSets(femalePlan)} vs ${gluteSets(malePlan)}), upper days unchanged`
+  lowerDays(glutePlan).every((d) => d.exercises.some((x) => isGluteLed(x.exercise))) && gluteSets(glutePlan) > gluteSets(malePlan),
+  `Choosing glutes as a muscle to grow adds glute-led work on lower days (${gluteSets(glutePlan)} glute sets vs ${gluteSets(malePlan)})`
+);
+const gluteGoal = generateWorkoutProgram({ ...baseProfile, gender: 'male', goal: 'glute_emphasis' });
+assert(
+  gluteGoal.days.some((d) => d.exercises.some((x) => x.exercise.id === 'hip-thrust')),
+  'The glute goal puts the hip thrust in the week for anyone who picks it'
 );
 
-const femaleGlutes = orderForBuild(exercises.filter((e) => e.primaryMuscles.includes('glutes')), 'female');
+const glutesFirst = orderForMuscle(exercises.filter((e) => e.primaryMuscles.includes('glutes')), 'glutes');
+assert(isGluteLed(glutesFirst[0]), `Body map: the glute list starts with a glute-led move (${glutesFirst[0].name}), for everyone`);
+
+// -----------------------------------------------------------------------------
+// TEST 8b: Workout styles, session structure and timing
+// -----------------------------------------------------------------------------
+console.log('\n--- TEST 8b: Workout Styles, Warm-up, Cool-down & Timing ---');
+
+const STYLES = ['strength', 'hiit', 'full_body', 'functional', 'cardio', 'low_impact'];
+const styleIssues = [];
+for (const style of STYLES) {
+  for (const [kitName, kit] of [['bodyweight', BODYWEIGHT_ONLY_IDS], ['gym', ALL_SYNDIQ_EQUIPMENT_IDS]]) {
+    for (const experience of ['beginner', 'advanced']) {
+      const p = generateWorkoutProgram({ ...baseProfile, gender: 'female', goal: 'general_fitness', experience, styles: [style], availableEquipment: kit, frequency: 3, duration: 45 });
+      const v = validateWorkoutProgram(p);
+      if (!v.isValid) styleIssues.push(`${style}/${kitName}/${experience}: ${v.errors[0]}`);
+      for (const d of p.days) {
+        if (d.style !== style) styleIssues.push(`${style}/${kitName}: day ${d.dayNumber} is ${d.style}`);
+        if (!d.warmup?.length || !d.cooldown?.length) styleIssues.push(`${style}/${kitName}: day ${d.dayNumber} has no warm-up or cool-down`);
+        if (Math.abs(d.estimatedDuration - d.targetMinutes) > d.targetMinutes * 0.2) styleIssues.push(`${style}/${kitName}/${experience}: day ${d.dayNumber} runs ${d.estimatedDuration} of ${d.targetMinutes} min`);
+        if (kitName === 'bodyweight' && d.exercises.some((x) => !x.exercise.isStrictBodyweight)) styleIssues.push(`${style}: equipment in a bodyweight plan`);
+      }
+    }
+  }
+}
+assert(styleIssues.length === 0, `Every style builds valid sessions on its own, with no equipment or a full gym${styleIssues.length ? ': ' + styleIssues.slice(0, 3).join('; ') : ''}`);
+
+const mixed = generateWorkoutProgram({ ...baseProfile, gender: 'female', styles: ['strength', 'hiit', 'low_impact'], frequency: 3 });
 assert(
-  femaleGlutes[0].id === 'hip-thrust' && orderForBuild(exercises, 'male') === exercises,
-  `Body map: female glute list starts with ${femaleGlutes[0].name}, male list keeps library order`
+  ['strength', 'hiit', 'low_impact'].every((s) => mixed.days.some((d) => d.style === s)) && mixed.days[0].style === 'strength',
+  `Combined styles each get a day, the favourite first (${mixed.days.map((d) => d.style).join(', ')})`
+);
+
+const routineOk = mixed.days.every(
+  (d) => d.warmupMinutes >= 4 && d.warmupMinutes <= 11 && d.cooldownMinutes >= 4 && d.cooldownMinutes <= 11 &&
+    d.cooldown[d.cooldown.length - 1].exercise.id === 'box-breathing' &&
+    d.warmup.every((r) => r.dose && r.seconds > 0) && d.cooldown.every((r) => r.dose && r.seconds > 0)
+);
+assert(routineOk, 'Every session has a 5-10 minute warm-up and cool-down with doses, ending in slow breathing');
+
+const hiitTiming = (experience) =>
+  generateWorkoutProgram({ ...baseProfile, gender: 'male', experience, styles: ['hiit'], availableEquipment: BODYWEIGHT_ONLY_IDS }).days[0].exercises[0];
+const easy = hiitTiming('beginner');
+const hard = hiitTiming('advanced');
+assert(
+  easy.workSeconds === 30 && easy.restSeconds === 30 && hard.workSeconds === 45 && hard.restSeconds === 15,
+  `HIIT work and rest follow the level (beginner ${easy.workSeconds}:${easy.restSeconds}, advanced ${hard.workSeconds}:${hard.restSeconds})`
+);
+
+const gentle = generateWorkoutProgram({ ...baseProfile, gender: 'male', styles: ['hiit', 'cardio'], lowImpact: true, availableEquipment: BODYWEIGHT_ONLY_IDS, frequency: 4 });
+assert(
+  gentle.days.every((d) => [...d.exercises, ...d.warmup].every((x) => !x.exercise.highImpact)),
+  'Low impact: no jumping anywhere in the plan, warm-ups included'
+);
+
+const strip = (p) => JSON.stringify({ ...p, id: '', createdAt: '' });
+assert(strip(generateWorkoutProgram(baseProfile)) === strip(generateWorkoutProgram(baseProfile)), 'Same answers, same program: generation is deterministic');
+
+const newcomer = generateWorkoutProgram({ ...baseProfile, gender: 'female', experience: 'complete_beginner', styles: ['hiit'], frequency: 5, duration: 120, availableEquipment: BODYWEIGHT_ONLY_IDS });
+assert(
+  newcomer.days.filter((d) => d.style === 'hiit').length <= 2 && newcomer.days.every((d) => d.targetMinutes <= 60 && d.timeNote),
+  `A complete beginner asking for five 2-hour HIIT days gets at most 2 HIIT days, shorter sessions and a note why (${newcomer.days.map((d) => d.style + ' ' + d.targetMinutes + 'm').join(', ')})`
 );
 
 // -----------------------------------------------------------------------------

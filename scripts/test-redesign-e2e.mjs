@@ -24,7 +24,8 @@ function check(label, ok, detail = '') {
   console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${label}${detail ? ` (${detail})` : ''}`);
 }
 
-const browser = await chromium.launch();
+// E2E_CHANNEL=chrome (or msedge) drives the installed browser instead of Playwright's own download
+const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 
 async function open(viewport, scheme = 'dark') {
   const ctx = await browser.newContext({ viewport, colorScheme: scheme, hasTouch: viewport.width < 600 });
@@ -63,6 +64,8 @@ console.log('\n--- Phone: first open, home, workout player ---');
     await nav.locator(`a[href="${href}"]`).click();
   };
   const player = page.locator('[role="dialog"][aria-label^="Workout in progress"]');
+  const warmup = page.locator('[role="dialog"][aria-label^="Warm-up"]');
+  const cooldown = page.locator('[role="dialog"][aria-label^="Cool-down"]');
   const mini = page.locator('[data-mini-player]');
 
   await page.goto(BASE + '/', { waitUntil: 'networkidle' });
@@ -78,7 +81,8 @@ console.log('\n--- Phone: first open, home, workout player ---');
   await rowPhoto.scrollIntoViewIfNeeded();
   await page.waitForTimeout(800);
   check('Exercise rows show a photo', await rowPhoto.evaluate((img) => img.complete && img.naturalWidth > 0));
-  await page.evaluate(() => window.scrollTo(0, 900));
+  // Scroll down from wherever the photo check left the page
+  await page.evaluate(() => window.scrollTo(0, window.scrollY + 700));
   await page.waitForTimeout(500);
   check('Pill shrinks while scrolling down', (await nav.getAttribute('data-compact')) === 'true');
   check('Shrunk pill keeps all five tabs in the page', (await nav.locator('a').count()) === 5);
@@ -105,8 +109,14 @@ console.log('\n--- Phone: first open, home, workout player ---');
   await page.mouse.down();
   await page.mouse.move(b.x + 310, b.y + b.height / 2, { steps: 8 });
   await page.mouse.up();
+  await warmup.waitFor();
+  check('Full slide opens the workout on its warm-up', (await warmup.innerText()).includes('Warm-up · 1 of'));
+  await warmup.getByRole('button', { name: 'Start warm-up' }).click();
+  await warmup.getByRole('button', { name: 'Pause' }).waitFor();
+  check('The warm-up runs on a timer', (await warmup.getByRole('button', { name: 'Resume' }).count()) === 0);
+  await warmup.getByRole('button', { name: 'Skip warm-up' }).click();
   await player.waitFor();
-  check('Full slide opens the workout player', true);
+  check('Skipping the warm-up opens the main workout', true);
 
   // Log a set with weight and reps
   await player.getByRole('button', { name: 'More weight' }).click();
@@ -132,16 +142,34 @@ console.log('\n--- Phone: first open, home, workout player ---');
   // Finish everything
   await mini.locator('button[aria-label^="Open workout"]').click();
   await player.waitFor();
-  for (let guard = 0; guard < 90; guard++) {
+  let sawCooldown = false;
+  for (let guard = 0; guard < 300; guard++) {
     if (await page.locator('#workout-summary-title').count()) break;
+    if (await cooldown.count()) {
+      sawCooldown = true;
+      await cooldown.getByRole('button', { name: 'Finish workout' }).click();
+      continue;
+    }
+    // A rest, a timed move not started yet, a timed move running, or a set of reps
     const skip = player.getByRole('button', { name: 'Skip rest' });
+    const untimed = player.getByRole('button', { name: 'Mark done without timer' });
+    const running = player.getByRole('button', { name: 'Done', exact: true });
+    const setDone = player.getByRole('button', { name: /^(Set|Round) done$/ });
     if (await skip.count()) await skip.click();
-    else await player.getByRole('button', { name: 'Set done' }).click();
+    else if (await untimed.count()) await untimed.click();
+    else if (await running.count()) await running.click();
+    else if (await setDone.count()) await setDone.click();
+    else await page.waitForTimeout(200);
     await page.waitForTimeout(40);
   }
+  check('The cool-down follows the last set', sawCooldown);
   await page.locator('#workout-summary-title').waitFor();
   const summary = (await page.locator('[role="dialog"]').innerText()).replace(/\n/g, ' ');
   check('Summary shows every set done', /(\d+)\/\1\s*sets/.test(summary), summary.slice(0, 90));
+  await page.getByRole('radio', { name: 'Too hard' }).click();
+  await page.waitForTimeout(300);
+  const lastLog = await page.evaluate(() => JSON.parse(localStorage.getItem('syndiq_workout_log') || '[]').at(-1));
+  check('How the workout felt is saved with it', lastLog?.feel === 'hard', JSON.stringify(lastLog));
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.waitForSelector('text=Recent');
   await page.waitForTimeout(800);
@@ -199,11 +227,21 @@ console.log('\n--- Phone: first open, home, workout player ---');
   check('Meal plan stores the height it was built with', typeof plan.profile.heightCm === 'number');
   await tapTab('/muscle-map');
   await page.waitForSelector('text=Body map');
+  const muscleAndList = async () => ({
+    muscle: await page.locator('main h2').first().innerText(),
+    moves: (await page.locator('section ul li p').allInnerTexts()).slice(0, 6).join(' / '),
+  });
+  const before = await muscleAndList();
   await page.getByRole('button', { name: 'female', exact: true }).click();
   check('Body map switches to the female figure', (await page.locator('svg[aria-label*="female body"]').count()) === 1);
   await page.waitForTimeout(300);
+  const after = await muscleAndList();
+  check('Both figures show the same muscle and moves', after.muscle === before.muscle && after.moves === before.moves, `${before.muscle} -> ${after.muscle}`);
+  await page.getByRole('button', { name: /^Legs/ }).click();
+  await page.getByRole('button', { name: 'Glutes', exact: true }).click();
+  await page.waitForTimeout(300);
   const firstMove = await page.locator('section ul li p').first().innerText();
-  check('Female body map opens on the glutes, hip thrust first', (await page.locator('main h2').first().innerText()) === 'Glutes' && firstMove.includes('Hip Thrust'), firstMove);
+  check('The glute list leads with a glute-led move', /Hip Thrust|Bridge|Pull-Through|Kickback|Frog/.test(firstMove), firstMove);
   await ctx.close();
 }
 
@@ -231,8 +269,14 @@ console.log('\n--- Phone: workout questionnaire ---');
   await flow.getByRole('radio', { name: /1 to 3 years/ }).click();
   await flow.getByRole('radio', { name: 'Shape' }).waitFor();
   await cont();
+  await flow.getByRole('group', { name: 'Training styles' }).waitFor();
+  check('The style screen suggests styles for the goal', (await flow.innerText()).includes('Suggested for your goal'));
+  await flow.getByRole('checkbox', { name: /Pilates/ }).click();
+  check('Styles can be mixed', (await flow.locator('[role="group"] [aria-checked="true"]').count()) >= 2);
+  await cont();
   await flow.getByRole('radio', { name: '3 days' }).click();
-  check('Days screen names the split', (await flow.innerText()).includes('Full body'));
+  const week = await flow.innerText();
+  check('Days screen lays out the mixed week day by day', week.includes('Your week') && week.includes('Low impact'), week.slice(0, 160).replace(/\n/g, ' '));
   await cont();
   const slider = flow.getByRole('slider', { name: 'Minutes per session' });
   const track = await slider.boundingBox();
@@ -280,7 +324,7 @@ console.log('\n--- Phone: workout questionnaire ---');
   check('A second visit asks before replacing the program', (await flow.innerText()).includes('You already have a program'));
   await flow.getByRole('button', { name: 'Build a new one' }).click();
   await page.waitForTimeout(450);
-  for (let i = 0; i < 7; i++) await cont();
+  for (let i = 0; i < 8; i++) await cont();
   await flow.getByRole('button', { name: 'Build my program' }).click();
   await flow.getByRole('button', { name: 'See my program' }).waitFor({ timeout: 8000 });
   const built = await ids();
@@ -300,7 +344,7 @@ console.log('\n--- Phone: workout questionnaire ---');
   check('Programs older than 30 days are deleted', await page.evaluate(() => !localStorage.getItem('syndiq_program_archive')));
   await page.goto(`${BASE}/questionnaire?edit=1`, { waitUntil: 'networkidle' });
   await flow.waitFor();
-  check('"Edit answers" goes straight to the questions', (await flow.innerText()).includes('1 of 8'));
+  check('"Edit answers" goes straight to the questions', (await flow.innerText()).includes('1 of 9'));
   await ctx.close();
 }
 
