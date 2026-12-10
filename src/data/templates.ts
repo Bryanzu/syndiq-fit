@@ -238,7 +238,37 @@ const TEMPLATE_6_DAY: ProgramTemplate = {
   ],
 };
 
+// 1-DAY FULL BODY: strength as one day of a mixed week
+const TEMPLATE_1_DAY: ProgramTemplate = {
+  frequency: 1,
+  name: 'Full Body Strength',
+  description: 'One session that trains every major movement: squat, push, hinge and pull.',
+  days: [
+    {
+      title: 'Full Body Strength',
+      focusMuscles: ['quads', 'glutes', 'chest', 'upper_back', 'lats', 'hamstrings', 'abs'],
+      slots: [
+        { pattern: 'quad_dominant', preferredMuscles: ['quads'], isEssential: true, tierPreference: 1 },
+        { pattern: 'horizontal_push', preferredMuscles: ['chest'], isEssential: true, tierPreference: 1 },
+        { pattern: 'hip_hinge', preferredMuscles: ['hamstrings', 'glutes'], isEssential: true, tierPreference: 2 },
+        { pattern: 'horizontal_pull', preferredMuscles: ['upper_back', 'lats'], isEssential: true, tierPreference: 2 },
+        { pattern: 'vertical_push', preferredMuscles: ['front_delts', 'side_delts'], isEssential: false, tierPreference: 2 },
+        { pattern: 'vertical_pull', preferredMuscles: ['lats'], isEssential: false, tierPreference: 2 },
+        { pattern: 'core', preferredMuscles: ['abs'], isEssential: false, tierPreference: 3 },
+      ],
+    },
+  ],
+};
+
+/** Full-body sessions for the full-body style, used in turn: A, B, C, A... */
+export const FULL_BODY_DAYS: DayTemplate[] = [
+  { ...TEMPLATE_3_DAY.days[0], title: 'Full Body A — Squat, Push & Pull' },
+  { ...TEMPLATE_3_DAY.days[1], title: 'Full Body B — Hinge & Overhead' },
+  { ...TEMPLATE_3_DAY.days[2], title: 'Full Body C — Volume & Balance' },
+];
+
 export const TEMPLATES_BY_FREQUENCY: Record<number, ProgramTemplate> = {
+  1: TEMPLATE_1_DAY,
   2: TEMPLATE_2_DAY,
   3: TEMPLATE_3_DAY,
   4: TEMPLATE_4_DAY,

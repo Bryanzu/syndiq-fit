@@ -434,6 +434,9 @@ export const HOME_GYM_DUMBBELLS_IDS: SyndiqEquipmentId[] = [
 
 export const BODYWEIGHT_ONLY_IDS: SyndiqEquipmentId[] = ['bodyweight_only'];
 
+/** Bodyweight training with the usual park or doorway kit: a bar to pull on, bars to dip on, a mat */
+export const CALISTHENICS_IDS: SyndiqEquipmentId[] = ['pull_up_bar', 'dip_station', 'yoga_mat'];
+
 export const DUMBBELL_ONLY_IDS: SyndiqEquipmentId[] = ['dumbbells'];
 
 export const RESISTANCE_BANDS_ONLY_IDS: SyndiqEquipmentId[] = ['resistance_bands'];

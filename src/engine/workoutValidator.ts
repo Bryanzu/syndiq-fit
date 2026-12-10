@@ -1,6 +1,7 @@
 import { WorkoutProgram, WorkoutDay, WorkoutExerciseItem, MuscleGroup } from '@/types/workout';
 import { isExerciseAvailable, isBodyweightOnlyEquipment } from './equipmentFilter';
 import { isContraindicated } from './injuryRules';
+import { avoidsImpact, isSteadyCardio } from './styleRules';
 
 export interface WorkoutValidationResult {
   isValid: boolean;
@@ -51,6 +52,8 @@ export function validateWorkoutProgram(program: WorkoutProgram): WorkoutValidati
 
   let equipmentCompliantCount = 0;
   let injurySafeCount = 0;
+  const lowImpact = avoidsImpact(profile);
+  const weeklyUses = new Map<string, number>();
 
   if (!program.days || program.days.length === 0) {
     errors.push('Workout program contains no scheduled training days.');
@@ -77,6 +80,7 @@ export function validateWorkoutProgram(program: WorkoutProgram): WorkoutValidati
 
   program.days.forEach((day: WorkoutDay) => {
     const seenExerciseIds = new Set<string>();
+    const countedToday = new Set<string>();
     totalEstimatedDuration += day.estimatedDuration;
 
     if (day.exercises.length === 0) {
@@ -89,8 +93,8 @@ export function validateWorkoutProgram(program: WorkoutProgram): WorkoutValidati
       totalExercises++;
       totalSets += item.sets;
 
-      // 1. Deduplication check within day
-      if (seenExerciseIds.has(ex.id)) {
+      // 1. Deduplication check within day (a cardio machine may be used for intervals and a steady finish)
+      if (seenExerciseIds.has(ex.id) && !isSteadyCardio(ex)) {
         errors.push(`Day ${day.dayNumber}: Duplicate exercise "${ex.name}" detected.`);
       }
       seenExerciseIds.add(ex.id);
@@ -121,8 +125,18 @@ export function validateWorkoutProgram(program: WorkoutProgram): WorkoutValidati
         );
       }
 
-      // 4. Sets & Reps boundary checks
-      if (item.sets < 1 || item.sets > 6) {
+      // 3b. Main work is never a warm-up drill or a stretch, and never jumps for someone avoiding impact
+      if (ex.roles && !ex.roles.includes('main')) {
+        errors.push(`Day ${day.dayNumber}: "${ex.name}" is a warm-up or cool-down move, not main work.`);
+      }
+      if (lowImpact && ex.highImpact) {
+        errors.push(`Day ${day.dayNumber}: "${ex.name}" involves jumping, but this program is low impact.`);
+      }
+      if (!countedToday.has(ex.id)) weeklyUses.set(ex.id, (weeklyUses.get(ex.id) ?? 0) + 1);
+      countedToday.add(ex.id);
+
+      // 4. Sets & Reps boundary checks (rounds of timed intervals can run higher)
+      if (item.sets < 1 || (item.sets > 6 && !item.workSeconds)) {
         warnings.push(`Day ${day.dayNumber}: Exercise "${ex.name}" has unusual set volume (${item.sets} sets).`);
       }
 
@@ -139,15 +153,42 @@ export function validateWorkoutProgram(program: WorkoutProgram): WorkoutValidati
       if (isCore) coreSets += item.sets;
     });
 
+    // 5b. Warm-up and cool-down (programs made since they were added)
+    if ((program.version ?? 1) >= 2) {
+      if (!day.warmup || day.warmup.length === 0) errors.push(`Day ${day.dayNumber} has no warm-up.`);
+      if (!day.cooldown || day.cooldown.length === 0) errors.push(`Day ${day.dayNumber} has no cool-down.`);
+      if (day.warmupMinutes !== undefined && (day.warmupMinutes < 4 || day.warmupMinutes > 11)) {
+        warnings.push(`Day ${day.dayNumber}: warm-up is ${day.warmupMinutes} min (aim for 5 to 10).`);
+      }
+      for (const routine of [...(day.warmup ?? []), ...(day.cooldown ?? [])]) {
+        if (isContraindicated(routine.exercise, profile.injuries)) {
+          errors.push(`Day ${day.dayNumber}: warm-up or cool-down move "${routine.exercise.name}" conflicts with reported injuries.`);
+        }
+        if (!isExerciseAvailable(routine.exercise, profile.availableEquipment)) {
+          errors.push(`Day ${day.dayNumber}: warm-up or cool-down move "${routine.exercise.name}" needs equipment not selected.`);
+        }
+        if (lowImpact && routine.exercise.highImpact) {
+          errors.push(`Day ${day.dayNumber}: warm-up move "${routine.exercise.name}" involves jumping in a low-impact program.`);
+        }
+      }
+    }
+
     // 6. Day duration deviation check
-    const diff = Math.abs(day.estimatedDuration - profile.duration);
-    const percentDiff = (diff / profile.duration) * 100;
+    const target = day.targetMinutes ?? profile.duration;
+    const diff = Math.abs(day.estimatedDuration - target);
+    const percentDiff = (diff / target) * 100;
     if (percentDiff > 20) {
       warnings.push(
-        `Day ${day.dayNumber} estimated duration (~${day.estimatedDuration}m) deviates by ${Math.round(percentDiff)}% from target ${profile.duration}m.`
+        `Day ${day.dayNumber} estimated duration (~${day.estimatedDuration}m) deviates by ${Math.round(percentDiff)}% from target ${target}m.`
       );
     }
   });
+
+  // 7. Variety: one move on most days of a long week is repetitive
+  const repeatLimit = Math.max(2, Math.ceil(program.days.length / 2));
+  for (const [id, uses] of weeklyUses) {
+    if (uses > repeatLimit) warnings.push(`"${id}" appears on ${uses} of ${program.days.length} days.`);
+  }
 
   const avgDailyDuration = Math.round(totalEstimatedDuration / program.days.length);
   const equipmentCompliancePercent = totalExercises > 0 ? Math.round((equipmentCompliantCount / totalExercises) * 100) : 100;

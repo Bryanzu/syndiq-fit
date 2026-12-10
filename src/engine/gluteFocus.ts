@@ -1,9 +1,10 @@
 import { Exercise, MuscleGroup } from '@/types/workout';
-import { ExperienceLevel, FitnessGoal, Gender, UserProfile } from '@/types/questionnaire';
+import { ExperienceLevel, FitnessGoal, UserProfile } from '@/types/questionnaire';
 import type { TemplateSlot } from '@/data/templates';
 
 /**
- * Glute focus: how a female program, and the female body map, lean towards the glutes.
+ * Glute focus: how a program leans towards the glutes when the person asks for it
+ * (a glute goal, or glutes picked as a muscle to bring up).
  *
  * - Every lower-body day gets one slot led by the glutes (hip thrust, bridge, pull-through...).
  * - Second knee-dominant slots prefer lunges, split squats and step-ups over squats and leg presses.
@@ -32,8 +33,20 @@ export function gluteKneeRank(exercise: Exercise, experience?: ExperienceLevel):
   return index === -1 ? order.length : index;
 }
 
-export function usesGluteFocus(profile: Pick<UserProfile, 'gender' | 'goal'>): boolean {
-  return profile.gender === 'female' && !UPPER_BODY_GOALS.includes(profile.goal);
+/**
+ * Glute focus comes from what the person asked for: a glute goal (main or second) or glutes
+ * picked as a muscle to bring up. It never comes from gender, and an upper-body size goal
+ * keeps its slots.
+ */
+export function usesGluteFocus(
+  profile: Pick<UserProfile, 'goal' | 'secondaryGoals' | 'musclePreferences'>
+): boolean {
+  if (UPPER_BODY_GOALS.includes(profile.goal)) return false;
+  return (
+    profile.goal === 'glute_emphasis' ||
+    Boolean(profile.secondaryGoals?.includes('glute_emphasis')) ||
+    Boolean(profile.musclePreferences?.includes('glutes'))
+  );
 }
 
 /** The glutes are the main muscle: hip thrusts, bridges, kickbacks, abductions. */
@@ -88,28 +101,28 @@ export function gluteSlotScore(exercise: Exercise, slot: TemplateSlot): number {
 }
 
 /**
- * Orders a muscle's exercises for the body map. The male list keeps the library order.
- * The female list puts glute-led movements first, then split squats and lunges, then anything
- * else that works the glutes. Cardio and mobility drills keep their place after those.
+ * Orders a muscle's exercises for the body map: moves led by that muscle first, then moves that
+ * work it alongside others. The order is the same whichever body figure is showing.
+ * Within the glutes, glute-led moves come first, then split squats and lunges.
  */
-export function orderForBuild(list: Exercise[], build: Gender): Exercise[] {
-  if (build !== 'female') return list;
+export function orderForMuscle(list: Exercise[], muscle: MuscleGroup): Exercise[] {
   const score = (ex: Exercise): number => {
     if (ex.exerciseType === 'mobility' || ex.movementPattern === 'conditioning') return 0;
-    if (isGluteLed(ex)) return 3;
-    if (isGluteBiasedKnee(ex)) return 2;
-    return ex.primaryMuscles.includes('glutes') ? 1 : 0;
+    if (muscle === 'glutes') {
+      if (isGluteLed(ex)) return 3;
+      if (isGluteBiasedKnee(ex)) return 2;
+      return ex.primaryMuscles.includes('glutes') ? 1 : 0;
+    }
+    return ex.primaryMuscles[0] === muscle ? 2 : 1;
   };
   return list
     .map((ex, index) => ({ ex, index, score: score(ex) }))
     .sort((a, b) => {
       if (a.score !== b.score) return b.score - a.score;
-      if (a.score === 2) {
+      if (muscle === 'glutes' && a.score === 2) {
         const rank = gluteKneeRank(a.ex) - gluteKneeRank(b.ex);
         if (rank !== 0) return rank;
       }
-      // Heavier movements lead within each glute group
-      if (a.score > 0 && (a.ex.tier || 2) !== (b.ex.tier || 2)) return (a.ex.tier || 2) - (b.ex.tier || 2);
       return a.index - b.index;
     })
     .map((x) => x.ex);

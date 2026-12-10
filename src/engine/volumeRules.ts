@@ -102,7 +102,7 @@ export function calculateWorkoutDuration(
 }
 
 /**
- * Adapts volume, reps, and rest intervals based on duration, experience, goal, age, and gender.
+ * Adapts volume, reps, and rest intervals based on duration, experience, goals and age (never gender).
  */
 export function adaptExerciseVolume(
   exercise: Exercise,
@@ -113,7 +113,6 @@ export function adaptExerciseVolume(
   let restSeconds = exercise.defaultRestSeconds;
   let intensityNote = exercise.intensityNote;
 
-  const isFemale = profile.gender === 'female';
   const isPosteriorOrGlute =
     exercise.primaryMuscles.includes('glutes') ||
     exercise.primaryMuscles.includes('hamstrings') ||
@@ -129,20 +128,7 @@ export function adaptExerciseVolume(
     sets = Math.min(4, sets + 1);
   }
 
-  // 2. Gender Volume Calibration
-  // Female physiology demonstrates enhanced recovery capacity and higher muscular endurance in lower body/posterior chain
-  if (isFemale) {
-    if (isPosteriorOrGlute && profile.duration >= 45) {
-      sets = Math.min(4, sets + 1);
-      if (!intensityNote && trainsGlutes) {
-        intensityNote = 'Squeeze your glutes for a second at the top.';
-      }
-    }
-    // Females often benefit from slightly crisper rest intervals without compromising power output
-    if (exercise.tier !== 1 && restSeconds > 60) {
-      restSeconds = Math.max(45, restSeconds - 15);
-    }
-  }
+  // 2. Volume never depends on gender. A glute focus the person asked for adds glute work below.
 
   // 3. Experience Scaling
   if (profile.experience === 'complete_beginner') {
@@ -180,6 +166,12 @@ export function adaptExerciseVolume(
   } else if (profile.goal === 'glute_emphasis' && isPosteriorOrGlute) {
     sets = Math.min(4, sets + 1);
     intensityNote = 'Use the full range and lower the weight slowly.';
+  }
+
+  // 4a. Glutes picked as a muscle to bring up: one more set on glute work
+  if (profile.goal !== 'glute_emphasis' && profile.musclePreferences?.includes('glutes') && trainsGlutes && profile.duration >= 45) {
+    sets = Math.min(4, sets + 1);
+    if (!intensityNote) intensityNote = 'Squeeze your glutes for a second at the top.';
   }
 
   // 4b. Secondary Goals Nuance (complements primary goal)

@@ -83,11 +83,18 @@ export function isExerciseAvailable(
   exercise: Exercise,
   availableEquipment: SyndiqEquipmentId[]
 ): boolean {
+  const equip = normalizeEquipmentSet(availableEquipment ?? []);
+
+  // Kit named on the exercise itself (a rope, a box, a treadmill...): one item from every group
+  if (exercise.needs && !exercise.needs.every((group) => group.some((item) => equip.has(item)))) {
+    return false;
+  }
+
   // STRICT BODYWEIGHT ONLY MODE:
   // When user has no equipment or bodyweight only, ONLY exercises marked isStrictBodyweight qualify.
   // Absolutely no dumbbells, barbells, pull-up bars, dip bars, bands, cables, machines, or benches.
   if (isBodyweightOnlyEquipment(availableEquipment)) {
-    return Boolean(exercise.isStrictBodyweight);
+    return Boolean(exercise.isStrictBodyweight) && !exercise.needs;
   }
 
   // Pure equipment-free exercises can be performed in any gym or home setup
@@ -95,7 +102,11 @@ export function isExerciseAvailable(
     return true;
   }
 
-  const equip = normalizeEquipmentSet(availableEquipment);
+  // Cardio machines, boxes and balls: the needs check above is the whole requirement
+  if (exercise.needs && (exercise.equipment === 'machine' || exercise.equipment === 'bodyweight')) {
+    return true;
+  }
+
   const id = exercise.id;
 
   // 1. SPECIFIC MACHINE EXERCISES
@@ -241,11 +252,8 @@ export function isExerciseAvailable(
       if (id.startsWith('band-')) {
         return equip.has('resistance_bands');
       }
-      // If marked strict bodyweight, it is always available
-      if (exercise.isStrictBodyweight) {
-        return true;
-      }
-      return true;
+      // Any other "bodyweight" move that is not equipment-free needs kit this check does not know about
+      return false;
     }
 
     case 'machine':

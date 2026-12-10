@@ -1,4 +1,4 @@
-import { InjuryArea, MuscleGroup } from './workout';
+import { InjuryArea, MuscleGroup, WorkoutStyle } from './workout';
 import { SyndiqEquipmentId } from './equipment';
 
 export type AgeCategory = '<=20' | '21-30' | '31-40' | '41-50' | '51-60' | '61+';
@@ -55,4 +55,11 @@ export interface UserProfile {
   injuries: InjuryArea[];
   injuryNotes?: string;
   dislikedExercises?: string[];
+  /**
+   * Kinds of training wanted, most wanted first. Profiles saved before this was asked have none,
+   * and get the weights-based program they had before.
+   */
+  styles?: WorkoutStyle[];
+  /** No jumping or bounding anywhere in the program */
+  lowImpact?: boolean;
 }

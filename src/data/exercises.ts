@@ -1,58 +1,9 @@
-import type { Exercise, MuscleGroup, InjuryArea, EquipmentType, MovementPattern } from '@/types/workout';
-import { exerciseVideos } from './exerciseVideos';
+import type { Exercise, MuscleGroup, InjuryArea } from '@/types/workout';
+import { E } from './exerciseFactory';
+import { styleExercises } from './exercisesStyles';
+import { routineMoves } from './routineMoves';
 
-const yt = (name: string) =>
-  `https://www.youtube.com/results?search_query=${encodeURIComponent(name + ' proper form')}`;
-
-const E = (
-  id: string,
-  name: string,
-  equipment: EquipmentType,
-  primaryMuscles: MuscleGroup[],
-  secondaryMuscles: MuscleGroup[],
-  contraindications: InjuryArea[],
-  defaultSets: number,
-  defaultReps: string,
-  defaultRestSeconds: number,
-  instructions: string[],
-  whyIncluded: string,
-  alternatives: string[],
-  options?: {
-    intensityNote?: string;
-    movementPattern?: MovementPattern;
-    tier?: 1 | 2 | 3;
-    category?: string;
-    difficulty?: 'beginner' | 'intermediate' | 'advanced';
-    exerciseType?: 'compound' | 'isolation' | 'bodyweight' | 'cardio' | 'mobility';
-    isStrictBodyweight?: boolean;
-    suitableGoals?: string[];
-  }
-): Exercise => ({
-  id,
-  name,
-  primaryMuscles,
-  secondaryMuscles,
-  equipment,
-  contraindications,
-  instructions,
-  whyIncluded,
-  youtubeId: exerciseVideos[id]?.id ?? '',
-  youtubeUrl: exerciseVideos[id] ? `https://www.youtube.com/watch?v=${exerciseVideos[id].id}` : yt(name),
-  alternatives,
-  defaultSets,
-  defaultReps,
-  defaultRestSeconds,
-  intensityNote: options?.intensityNote,
-  movementPattern: options?.movementPattern,
-  tier: options?.tier,
-  category: options?.category,
-  difficulty: options?.difficulty || 'intermediate',
-  exerciseType: options?.exerciseType || (equipment === 'bodyweight' ? 'bodyweight' : 'compound'),
-  isStrictBodyweight: Boolean(options?.isStrictBodyweight),
-  suitableGoals: options?.suitableGoals || ['muscle_building', 'build_strength', 'general_fitness'],
-});
-
-export const exercises: Exercise[] = [
+const coreExercises: Exercise[] = [
   // ═════════════════════════════════════════════════════════════════════
   // 1. CHEST & HORIZONTAL PUSH
   // ═════════════════════════════════════════════════════════════════════
@@ -176,13 +127,13 @@ export const exercises: Exercise[] = [
     ['Lie face down on the floor with arms at your sides, thumbs pointing to ceiling', 'Lift chest, head, and hands off the floor by pinching shoulder blades together', 'Hold peak contraction for 2-3 seconds, then lower smoothly'],
     'Strengthens the rhomboids, lower trapezius, and erectors to reverse slouching posture without needing any pull-up bar.',
     ['superman', 'prone-ytw-raise', 'bird-dog'],
-    { tier: 2, movementPattern: 'horizontal_pull', category: 'back', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'horizontal_pull', category: 'back', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'] }
   ),
   E('superman', 'Superman Hold & Pulse', 'bodyweight', ['lower_back', 'glutes'], ['hamstrings', 'upper_back'], ['lower_back'], 3, '10-15', 45,
     ['Lie flat on your stomach with arms and legs outstretched', 'Simultaneously raise arms, chest, and thighs off the floor', 'Hold for 2 seconds at the top before controlled descent'],
     'A staple equipment-free movement that activates the entire posterior spinal chain and glute musculature.',
     ['prone-cobra', 'bird-dog', 'glute-bridge'],
-    { tier: 2, movementPattern: 'hip_hinge', category: 'back', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'hip_hinge', category: 'back', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'] }
   ),
   E('prone-ytw-raise', 'Floor Prone Y-T-W Scapular Raises', 'bodyweight', ['rear_delts', 'upper_back'], ['traps'], [], 3, '10-15', 45,
     ['Lie face down on floor', 'Form a "Y" with arms and lift thumbs up for 5 reps, then form a "T" for 5 reps, then bend elbows to form a "W" for 5 reps', 'Squeeze mid-back and rear delts deliberately on each letter'],
@@ -250,7 +201,7 @@ export const exercises: Exercise[] = [
     ['Brace one hand and knee on bench, flat back parallel to floor', 'Pull dumbbell up toward hip pocket, leading with elbow', 'Lower slowly to full lat stretch'],
     'Eliminates bilateral asymmetries and spares lower-back fatigue by supporting the torso on a bench.',
     ['seated-cable-row', 'chest-supported-row', 'machine-row'],
-    { tier: 2, movementPattern: 'horizontal_pull', category: 'back', difficulty: 'beginner', exerciseType: 'compound', isStrictBodyweight: false }
+    { tier: 2, movementPattern: 'horizontal_pull', category: 'back', difficulty: 'beginner', exerciseType: 'compound', isStrictBodyweight: false, perSide: true }
   ),
   E('seated-cable-row', 'Seated Cable Row', 'cable', ['upper_back', 'lats'], ['biceps', 'rear_delts'], [], 3, '10-12', 75,
     ['Sit with feet on footplates, knees slightly bent, torso upright', 'Pull handle into navel, driving elbows back and squeezing rhomboids', 'Extend arms smoothly without rounding lower back'],
@@ -298,7 +249,7 @@ export const exercises: Exercise[] = [
     ['Hold resistance band in front of chest with arms straight', 'Pull band apart horizontally until it touches sternum, pinching shoulder blades', 'Control the return with continuous tension'],
     'Lightweight, highly effective rotator cuff and rear delt activation tool for any home or gym workout.',
     ['face-pull', 'prone-ytw-raise'],
-    { tier: 3, movementPattern: 'horizontal_pull', category: 'back', difficulty: 'beginner', exerciseType: 'isolation', isStrictBodyweight: false }
+    { tier: 3, movementPattern: 'horizontal_pull', category: 'back', difficulty: 'beginner', exerciseType: 'isolation', isStrictBodyweight: false, roles: ['main', 'warmup'] }
   ),
 
   // ═════════════════════════════════════════════════════════════════════
@@ -353,7 +304,7 @@ export const exercises: Exercise[] = [
     ['Stand side-on to low pulley, hold handle across body', 'Raise arm out to shoulder height with a steady tempo', 'Control the descent against constant pulley resistance'],
     'Overcomes the dumbbell gravity curve by providing consistent tension from start to finish.',
     ['dumbbell-lateral-raise', 'machine-lateral-raise'],
-    { tier: 3, movementPattern: 'isolation_delts', category: 'shoulders', difficulty: 'intermediate', exerciseType: 'isolation', isStrictBodyweight: false }
+    { tier: 3, movementPattern: 'isolation_delts', category: 'shoulders', difficulty: 'intermediate', exerciseType: 'isolation', isStrictBodyweight: false, perSide: true }
   ),
   E('machine-lateral-raise', 'Machine Lateral Raise', 'machine', ['side_delts'], [], [], 3, '12-15', 45,
     ['Sit with arms against padded levers', 'Raise elbows laterally to parallel with the floor', 'Lower slowly with zero body sway'],
@@ -493,49 +444,49 @@ export const exercises: Exercise[] = [
     ['Stand with feet shoulder-width, toes slightly flared', 'Sit back and down until thighs reach parallel with the floor', 'Drive through mid-foot to stand tall, squeezing glutes'],
     'The foundational lower-body movement pattern that builds mobility, knee stability, and quad endurance with zero equipment.',
     ['bodyweight-reverse-lunge', 'bodyweight-walking-lunge', 'wall-sit'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, roles: ['main', 'warmup'] }
   ),
   E('bodyweight-reverse-lunge', 'Bodyweight Reverse Lunge', 'bodyweight', ['quads', 'glutes'], ['hamstrings'], ['knee'], 3, '10-15', 45,
     ['Take a large step backward and lower back knee until an inch above floor', 'Keep front shin relatively vertical and torso upright', 'Push through front heel to return to standing'],
     'Gentler on the patellar tendon than forward lunges while delivering powerful unilateral quad and glute training.',
     ['bodyweight-squat', 'bodyweight-walking-lunge', 'cossack-squat'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, perSide: true }
   ),
   E('bodyweight-walking-lunge', 'Bodyweight Walking Lunge', 'bodyweight', ['quads', 'glutes'], ['hamstrings', 'calves', 'abs'], ['knee', 'ankle'], 3, '12-20', 60,
     ['Step forward into a lunge, lowering back knee toward floor', 'Drive smoothly through front foot into the next forward step', 'Continue walking forward with steady rhythm'],
     'Dynamic unilateral leg training that combines quad hypertrophy with balance and hip stabilization.',
     ['bodyweight-reverse-lunge', 'bodyweight-squat'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, perSide: true }
   ),
   E('cossack-squat', 'Cossack Squat (Lateral Air Squat)', 'bodyweight', ['quads', 'glutes'], ['hamstrings', 'calves'], ['knee', 'hip', 'ankle'], 3, '8-12', 45,
     ['Stand with wide stance, shift weight to one side and squat deeply on that leg', 'Keep opposite leg straight with heel grounded and toes turned up', 'Push back to center and alternate'],
     'Exceptional frontal-plane hip mobility, adductor flexibility, and unilateral quad strength builder.',
     ['bodyweight-squat', 'bodyweight-reverse-lunge'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, roles: ['main', 'warmup'], perSide: true }
   ),
   E('wall-sit', 'Isometric Wall Sit', 'bodyweight', ['quads'], ['glutes', 'calves'], ['knee'], 3, '30-60s', 45,
     ['Back flat against a sturdy wall, slide down until thighs are parallel to ground', 'Ensure knees are directly over ankles at 90 degrees', 'Hold position without resting hands on thighs'],
     'Safe isometric time-under-tension protocol that strengthens the quadriceps without joint shear.',
     ['bodyweight-squat', 'bodyweight-reverse-lunge'],
-    { tier: 3, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'] }
   ),
   E('jump-squat', 'Bodyweight Jump Squat (Plyometric)', 'bodyweight', ['quads', 'glutes'], ['calves', 'hamstrings'], ['knee', 'ankle'], 3, '8-12', 60,
     ['Lower into standard quarter/half squat', 'Explode upward into a vertical jump with arms driving up', 'Land softly on balls of feet and absorb into next squat'],
     'Develops lower-body explosive power, rate of force development, and athletic conditioning.',
     ['bodyweight-squat', 'burpee'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['hiit', 'full_body', 'strength'], highImpact: true }
   ),
   E('bodyweight-step-up', 'Bodyweight Step-Up (Floor / Stair Step)', 'bodyweight', ['quads', 'glutes'], ['calves'], ['knee'], 3, '10-15', 45,
     ['Place front foot on a sturdy step or elevated ledge', 'Drive through heel to step up to straight leg without bouncing off back foot', 'Lower with control'],
     'Unilateral quad and glute strength builder accessible on any household staircase.',
     ['bodyweight-reverse-lunge', 'bodyweight-squat'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, perSide: true }
   ),
   E('bodyweight-bulgarian-split-squat', 'Bodyweight Bulgarian Split Squat', 'bodyweight', ['quads', 'glutes'], ['hamstrings'], ['knee', 'hip'], 3, '8-12', 60,
     ['Rest rear foot on a low chair, sofa, or step behind you', 'Lower hips straight down until front thigh is parallel to floor', 'Drive through front heel to return to top'],
     'Unilateral quad and glute builder that rivals heavy barbell squats in muscle activation.',
     ['bodyweight-reverse-lunge', 'bodyweight-step-up'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, perSide: true }
   ),
 
   // Loaded Quads
@@ -579,25 +530,25 @@ export const exercises: Exercise[] = [
     ['Hold dumbbells at sides, step forward and drop back knee toward floor', 'Drive through front heel to step directly into the next lunge', 'Maintain tall upright posture throughout'],
     'Heavy functional unilateral quad and glute training with dynamic hip stabilization.',
     ['reverse-lunge', 'bulgarian-split-squat', 'leg-press'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'compound', isStrictBodyweight: false }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'intermediate', exerciseType: 'compound', isStrictBodyweight: false, perSide: true }
   ),
   E('reverse-lunge', 'Dumbbell Reverse Lunge', 'dumbbell', ['quads', 'glutes'], ['hamstrings'], ['knee'], 3, '10-12', 75,
     ['Hold dumbbells at sides, step backward and drop back knee gently', 'Keep weight rooted in front heel and torso upright', 'Push through front foot to stand'],
     'Gentle on the patellar tendon while delivering intense single-leg loading.',
     ['walking-lunge', 'step-up', 'goblet-squat'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'compound', isStrictBodyweight: false }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'compound', isStrictBodyweight: false, perSide: true }
   ),
   E('bulgarian-split-squat', 'Dumbbell Bulgarian Split Squat', 'dumbbell', ['quads', 'glutes'], ['hamstrings'], ['knee', 'hip', 'ankle'], 3, '8-12', 90,
     ['Rear foot elevated on bench behind you, dumbbells held at sides', 'Lower hips straight down until front thigh is parallel', 'Drive up through front heel'],
     'One of the most potent unilateral leg and glute hypertrophic exercises in sports science.',
     ['reverse-lunge', 'step-up', 'leg-press'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'advanced', exerciseType: 'compound', isStrictBodyweight: false }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'advanced', exerciseType: 'compound', isStrictBodyweight: false, perSide: true }
   ),
   E('step-up', 'Dumbbell Bench Step-Up', 'dumbbell', ['quads', 'glutes'], ['hamstrings'], ['knee'], 3, '10-12', 60,
     ['Place whole foot on bench holding dumbbells', 'Step up driving entirely through the working leg without jumping off the back toe', 'Lower with control'],
     'Direct functional strength builder for stairs and athletic sprint mechanics.',
     ['reverse-lunge', 'goblet-squat'],
-    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'compound', isStrictBodyweight: false }
+    { tier: 2, movementPattern: 'quad_dominant', category: 'legs', difficulty: 'beginner', exerciseType: 'compound', isStrictBodyweight: false, perSide: true }
   ),
   E('smith-machine-squat', 'Smith Machine Squat', 'machine', ['quads', 'glutes'], ['hamstrings'], ['knee', 'lower_back'], 3, '8-12', 90,
     ['Bar across upper back, place feet slightly forward on floor', 'Squat down smoothly to 90 degrees', 'Press back up to standing'],
@@ -614,13 +565,13 @@ export const exercises: Exercise[] = [
     ['Lie on back with knees bent at 90 degrees, feet flat on floor', 'Drive through heels to lift hips until thighs and torso align', 'Squeeze glutes hard at top for 2 seconds, then lower smoothly'],
     'The foundational equipment-free glute builder that restores hip extension without back strain.',
     ['single-leg-glute-bridge', 'frog-pump', 'donkey-kick'],
-    { tier: 2, movementPattern: 'hip_hinge', category: 'glutes', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'hip_hinge', category: 'glutes', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, roles: ['main', 'warmup'], styles: ['strength', 'full_body', 'low_impact'] }
   ),
   E('single-leg-glute-bridge', 'Single-Leg Bodyweight Glute Bridge', 'bodyweight', ['glutes'], ['hamstrings'], [], 3, '10-15', 45,
     ['Lie on back, lift one leg into the air', 'Drive through working heel to elevate hips fully', 'Lower with control without letting hips tilt'],
     'Doubles the bodyweight resistance per glute and addresses left-to-right pelvic imbalances.',
     ['glute-bridge', 'frog-pump'],
-    { tier: 2, movementPattern: 'hip_hinge', category: 'glutes', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'hip_hinge', category: 'glutes', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'], perSide: true }
   ),
   E('frog-pump', 'Floor Frog Pumps', 'bodyweight', ['glutes'], [], [], 3, '20-30', 30,
     ['Lie on back, press soles of feet together with knees splayed wide', 'Drive outer edges of feet into floor to bridge hips upward', 'Squeeze glutes intensely at peak contraction'],
@@ -632,19 +583,19 @@ export const exercises: Exercise[] = [
     ['Start on hands and knees with neutral spine', 'Kick one heel straight up toward the ceiling keeping knee bent at 90 degrees', 'Squeeze glute at top without arching lower back, then return'],
     'Strict glute isolation movement requiring zero equipment and zero stress on the lumbar spine.',
     ['fire-hydrant', 'glute-bridge'],
-    { tier: 3, movementPattern: 'hip_hinge', category: 'glutes', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'hip_hinge', category: 'glutes', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'], perSide: true }
   ),
   E('fire-hydrant', 'Quadruped Fire Hydrant (Hip Abduction)', 'bodyweight', ['glutes'], [], ['hip'], 3, '15-20', 30,
     ['Start on all fours with tight core', 'Lift one bent knee out to the side until thigh is parallel to floor', 'Hold for 1 second, then lower under control'],
     'Directly targets the gluteus medius and minimus for hip stability and pelvic alignment.',
     ['donkey-kick', 'glute-bridge'],
-    { tier: 3, movementPattern: 'isolation_legs', category: 'glutes', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'isolation_legs', category: 'glutes', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'], perSide: true }
   ),
   E('bodyweight-single-leg-rdl', 'Bodyweight Single-Leg Romanian Deadlift', 'bodyweight', ['hamstrings', 'glutes'], ['calves', 'abs'], ['ankle'], 3, '8-12', 45,
     ['Stand on one leg with soft knee bend', 'Hinge forward at hip while extending non-working leg straight behind you', 'Reach forward until torso is parallel to floor, then return by contracting hamstring'],
     'Develops posterior chain flexibility, ankle balance, and hamstring eccentric control.',
     ['glute-bridge', 'single-leg-glute-bridge'],
-    { tier: 2, movementPattern: 'hip_hinge', category: 'hamstrings', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'hip_hinge', category: 'hamstrings', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, perSide: true }
   ),
 
   // Loaded Posterior Chain
@@ -694,7 +645,7 @@ export const exercises: Exercise[] = [
     ['Attach ankle cuff to low pulley, face cable station', 'Drive leg straight back and slightly outward, contracting glute', 'Return slowly without hyperextending lumbar spine'],
     'Constant cable resistance across the glute contraction arc.',
     ['hip-abduction-machine', 'glute-bridge', 'donkey-kick'],
-    { tier: 3, movementPattern: 'isolation_legs', category: 'glutes', difficulty: 'intermediate', exerciseType: 'isolation', isStrictBodyweight: false }
+    { tier: 3, movementPattern: 'isolation_legs', category: 'glutes', difficulty: 'intermediate', exerciseType: 'isolation', isStrictBodyweight: false, perSide: true }
   ),
   E('cable-pull-through', 'Cable Pull-Through with Rope', 'cable', ['glutes', 'hamstrings'], ['lower_back'], [], 3, '10-15', 60,
     ['Face away from low pulley, rope between legs', 'Hinge hips backward with flat back', 'Drive hips forward into full extension, squeezing glutes'],
@@ -706,7 +657,7 @@ export const exercises: Exercise[] = [
     ['Hinge back, hike bell between legs', 'Snap hips explosively forward, driving bell to chest level', 'Let bell fall naturally and hinge back into next rep'],
     'High-power posterior chain explosive builder and conditioning tool.',
     ['cable-pull-through', 'hip-thrust'],
-    { tier: 2, movementPattern: 'hip_hinge', category: 'glutes', difficulty: 'intermediate', exerciseType: 'compound', isStrictBodyweight: false }
+    { tier: 2, movementPattern: 'hip_hinge', category: 'glutes', difficulty: 'intermediate', exerciseType: 'compound', isStrictBodyweight: false, styles: ['functional', 'hiit', 'strength'] }
   ),
 
   // ═════════════════════════════════════════════════════════════════════
@@ -722,7 +673,7 @@ export const exercises: Exercise[] = [
     ['Stand on one foot with ball of foot on step edge', 'Raise onto tiptoes, pause at the apex', 'Lower slowly to full ankle dorsiflexion stretch'],
     'Doubles the resistance per calf and fixes ankle stability imbalances.',
     ['bodyweight-standing-calf-raise', 'standing-calf-raise'],
-    { tier: 3, movementPattern: 'isolation_legs', category: 'calves', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'isolation_legs', category: 'calves', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, perSide: true }
   ),
   E('tibialis-raise', 'Bodyweight Wall Tibialis Raise', 'bodyweight', ['calves'], [], ['ankle', 'knee'], 3, '15-25', 45,
     ['Back against wall, legs extended forward on heels', 'Flex toes and feet upward toward shins', 'Lower slowly to floor'],
@@ -757,25 +708,25 @@ export const exercises: Exercise[] = [
     ['Forearms on floor under shoulders, body in a rigid straight line', 'Tuck pelvis, squeeze glutes and brace abs tightly', 'Breathe steadily without letting hips sag or pike'],
     'The classic isometric anti-extension core stability standard.',
     ['side-plank', 'dead-bug', 'bird-dog'],
-    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'full_body', 'low_impact'] }
   ),
   E('side-plank', 'Side Plank Hold', 'bodyweight', ['obliques'], ['abs', 'glutes'], ['shoulder', 'wrist'], 3, '20-45s', 45,
     ['Lie on side, elbow under shoulder, stack feet', 'Elevate hips until body forms straight diagonal line', 'Hold without rotating torso forward'],
     'Isometric anti-lateral flexion builder for lateral core integrity and hip stability.',
     ['plank', 'russian-twist'],
-    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'], perSide: true }
   ),
   E('dead-bug', 'Dead Bug', 'bodyweight', ['abs'], ['obliques'], [], 3, '10-15', 45,
     ['Lie on back, arms straight up, knees at 90 degrees', 'Extend opposite arm and leg toward floor while pressing lower back flat', 'Return to center and switch sides'],
     'Teaches anterior pelvic stability and deep transversus abdominis activation with zero spine strain.',
     ['bird-dog', 'plank', 'crunch'],
-    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'], perSide: true }
   ),
   E('bird-dog', 'Bird Dog', 'bodyweight', ['lower_back'], ['glutes', 'abs'], ['wrist'], 3, '10-15', 45,
     ['Start on hands and knees with flat spine', 'Simultaneously extend right arm forward and left leg straight back', 'Hold for 2 seconds, return and alternate'],
     'Dr. Stuart McGill core stability standard that strengthens the posterior oblique sling.',
     ['dead-bug', 'plank', 'superman'],
-    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, roles: ['main', 'warmup'], styles: ['strength', 'low_impact'], perSide: true }
   ),
   E('bicycle-crunch', 'Bicycle Crunch', 'bodyweight', ['abs', 'obliques'], [], [], 3, '15-30', 45,
     ['Lie on back, fingertips at temples', 'Bring opposite elbow to knee while extending other leg', 'Alternate sides in a slow, controlled pedal rhythm'],
@@ -793,25 +744,25 @@ export const exercises: Exercise[] = [
     ['Lie on back, arms at sides, knees bent at 90 degrees', 'Curl hips off the floor, bringing knees toward chest', 'Lower slowly using lower abdominal control'],
     'Targets lower rectus abdominis without neck or hip-flexor dominance.',
     ['crunch', 'dead-bug'],
-    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'] }
   ),
   E('mountain-climber', 'Mountain Climber', 'bodyweight', ['abs'], ['front_delts', 'quads'], ['wrist', 'shoulder'], 3, '20-40s', 30,
     ['Start in high plank on hands and toes', 'Drive one knee up toward chest, then quickly alternate in a running motion', 'Maintain low hips and steady pace'],
     'High-tempo core endurance and conditioning crossover exercise.',
     ['plank', 'dead-bug'],
-    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['hiit', 'full_body', 'strength'] }
   ),
   E('russian-twist', 'Bodyweight Russian Twist', 'bodyweight', ['obliques'], ['abs', 'lower_back'], ['lower_back'], 3, '15-30', 45,
     ['Sit with knees bent, lean torso back 45 degrees with chest tall', 'Rotate shoulders and hands from side to side', 'Keep hips anchored to floor'],
     'Develops rotational strength and oblique muscularity.',
     ['bicycle-crunch', 'side-plank'],
-    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact', 'full_body'] }
   ),
   E('hollow-body-hold', 'Gymnastic Hollow Body Hold', 'bodyweight', ['abs'], ['obliques', 'quads'], [], 3, '20-40s', 45,
     ['Lie flat on back, arms extended overhead, legs straight', 'Press lower back into floor, lifting shoulders and heels 4 inches', 'Hold banana shape with braced core'],
     'Gymnastic foundation for maximum anterior core tension.',
     ['plank', 'dead-bug'],
-    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'advanced', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'core', category: 'core', difficulty: 'advanced', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['strength', 'low_impact'] }
   ),
   E('flutter-kicks', 'Floor Flutter Kicks', 'bodyweight', ['abs'], ['quads'], ['lower_back'], 3, '20-40s', 30,
     ['Lie on back, hands under glutes, legs extended straight', 'Kick legs up and down alternately in small, rapid scissor motions', 'Keep lower back glued to floor'],
@@ -854,25 +805,25 @@ export const exercises: Exercise[] = [
     ['From standing, drop into squat and place hands on floor', 'Kick feet back to high plank, perform push-up', 'Jump feet back in, then explode vertically into air with arms up'],
     'Full-body cardiovascular and metabolic conditioning requiring zero apparatus.',
     ['mountain-climber', 'high-knees'],
-    { tier: 2, movementPattern: 'conditioning', category: 'cardio', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 2, movementPattern: 'conditioning', category: 'cardio', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['hiit', 'full_body', 'functional'], highImpact: true }
   ),
   E('high-knees', 'Stationary High Knees Sprint', 'bodyweight', ['quads', 'calves'], ['abs'], ['knee', 'ankle'], 3, '20-40s', 30,
     ['Sprint in place, driving knees vigorously up to hip height on every stride', 'Pump arms in coordination with feet', 'Stay light on balls of feet'],
     'Aerobic conditioning and sprint-cadence drill for home or gym.',
     ['burpee', 'mountain-climber'],
-    { tier: 3, movementPattern: 'conditioning', category: 'cardio', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'conditioning', category: 'cardio', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, roles: ['main', 'warmup'], styles: ['hiit', 'cardio'], highImpact: true }
   ),
   E('jumping-jacks', 'Classic Jumping Jacks', 'bodyweight', ['calves', 'side_delts'], ['quads'], ['ankle'], 3, '30-60s', 30,
     ['Start standing with arms at sides', 'Jump feet wide while raising arms overhead into a clap', 'Jump back to start and repeat with cadence'],
     'Gentle warm-up and cardiovascular base builder.',
     ['high-knees', 'burpee'],
-    { tier: 3, movementPattern: 'conditioning', category: 'cardio', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'conditioning', category: 'cardio', difficulty: 'beginner', exerciseType: 'bodyweight', isStrictBodyweight: true, roles: ['main', 'warmup'], styles: ['hiit', 'cardio', 'full_body'], highImpact: true }
   ),
   E('skater-hops', 'Lateral Skater Hops', 'bodyweight', ['glutes', 'quads'], ['calves', 'abs'], ['knee', 'ankle'], 3, '12-20', 45,
     ['Bound laterally from one foot to the other like a speed skater', 'Land softly on single foot with knee absorbing impact, sweep other leg behind', 'Push off immediately in opposite direction'],
     'Builds lateral agility, hip stabilizer power, and heart rate.',
     ['burpee', 'high-knees'],
-    { tier: 3, movementPattern: 'conditioning', category: 'cardio', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'conditioning', category: 'cardio', difficulty: 'intermediate', exerciseType: 'bodyweight', isStrictBodyweight: true, styles: ['hiit', 'cardio'], highImpact: true }
   ),
 
   // Equipment Conditioning
@@ -880,19 +831,19 @@ export const exercises: Exercise[] = [
     ['Pick up pair of heavy dumbbells with flat back', 'Walk forward with tall posture, short steady steps, shoulders pinned back', 'Maintain tight core without leaning'],
     'Develops crushing grip strength, massive trap endurance, and full-body core bracing under load.',
     ['dumbbell-shrug', 'plank'],
-    { tier: 2, movementPattern: 'carry', category: 'cardio', difficulty: 'intermediate', exerciseType: 'compound', isStrictBodyweight: false }
+    { tier: 2, movementPattern: 'carry', category: 'cardio', difficulty: 'intermediate', exerciseType: 'compound', isStrictBodyweight: false, styles: ['functional', 'strength'] }
   ),
   E('dumbbell-thruster', 'Dumbbell Thruster (Squat to Overhead Press)', 'dumbbell', ['quads', 'front_delts'], ['glutes', 'triceps', 'abs'], ['knee', 'shoulder'], 3, '8-12', 75,
     ['Hold dumbbells at shoulders, squat to parallel', 'Explode upward out of squat, using leg drive to propel dumbbells overhead', 'Lower dumbbells to shoulders as you initiate next squat'],
     'Brutal full-body hybrid combining lower-body squat power with vertical pressing capacity.',
     ['goblet-squat', 'dumbbell-shoulder-press'],
-    { tier: 2, movementPattern: 'conditioning', category: 'cardio', difficulty: 'advanced', exerciseType: 'compound', isStrictBodyweight: false }
+    { tier: 2, movementPattern: 'conditioning', category: 'cardio', difficulty: 'advanced', exerciseType: 'compound', isStrictBodyweight: false, styles: ['functional', 'hiit', 'full_body'] }
   ),
   E('jump-rope', 'Speed Jump Rope Intervals', 'bodyweight', ['calves'], ['forearms', 'front_delts'], ['ankle', 'knee'], 3, '60-120s', 45,
     ['Hold rope handles at hip height, jump on balls of feet as rope passes under', 'Keep elbows close and rotate wrists smoothly', 'Maintain light, springy bounces'],
     'Classic conditioning tool for foot speed, calf stamina, and cardiovascular fitness.',
     ['jumping-jacks', 'high-knees'],
-    { tier: 3, movementPattern: 'conditioning', category: 'cardio', difficulty: 'intermediate', exerciseType: 'cardio', isStrictBodyweight: false }
+    { tier: 3, movementPattern: 'conditioning', category: 'cardio', difficulty: 'intermediate', exerciseType: 'cardio', isStrictBodyweight: false, roles: ['main', 'warmup'], styles: ['cardio', 'hiit'], highImpact: true, needs: [['jump_rope', 'skip_rope']] }
   ),
 
   // ═════════════════════════════════════════════════════════════════════
@@ -902,35 +853,44 @@ export const exercises: Exercise[] = [
     ['Lunge forward, place both hands inside front foot', 'Reach inside arm toward sky, rotating thoracic spine', 'Plant hand, shift hips back into hamstring stretch, step forward and switch'],
     'Premier multi-joint mobility flow that simultaneously opens hips, hamstrings, and the thoracic spine.',
     ['cat-cow-stretch', 'hip-90-90-switch'],
-    { tier: 3, movementPattern: 'conditioning', category: 'mobility', difficulty: 'beginner', exerciseType: 'mobility', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'conditioning', category: 'mobility', difficulty: 'beginner', exerciseType: 'mobility', isStrictBodyweight: true, roles: ['warmup'], perSide: true, cue: 'Breathe out as you reach up and rotate.' }
   ),
   E('cat-cow-stretch', 'Cat-Cow Spinal Flow', 'bodyweight', ['lower_back'], ['abs', 'upper_back'], ['wrist'], 2, '10-15', 30,
     ['On hands and knees, inhale and drop belly while looking up (Cow)', 'Exhale and arch spine to ceiling, tucking chin and pelvis (Cat)', 'Move smoothly between postures with deep breath'],
     'Gentle spinal articulation that lubricates intervertebral discs and relieves back tightness.',
     ['worlds-greatest-stretch', 'bird-dog'],
-    { tier: 3, movementPattern: 'conditioning', category: 'mobility', difficulty: 'beginner', exerciseType: 'mobility', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'conditioning', category: 'mobility', difficulty: 'beginner', exerciseType: 'mobility', isStrictBodyweight: true, roles: ['warmup', 'cooldown'], cue: 'Move with your breath: in to look up, out to round.' }
   ),
   E('hip-90-90-switch', '90/90 Seated Hip Mobility Switch', 'bodyweight', ['glutes'], [], ['hip', 'knee'], 2, '8-10 per side', 30,
     ['Sit on floor with both legs bent at 90 degrees (one in front, one to side)', 'Keep chest tall, rotate knees smoothly over to opposite side', 'Hold end range for 2 seconds before reversing'],
     'Restores internal and external hip rotation essential for deep squats and healthy lumbar spine.',
     ['worlds-greatest-stretch'],
-    { tier: 3, movementPattern: 'conditioning', category: 'mobility', difficulty: 'beginner', exerciseType: 'mobility', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'conditioning', category: 'mobility', difficulty: 'beginner', exerciseType: 'mobility', isStrictBodyweight: true, roles: ['warmup', 'cooldown'], perSide: true }
   ),
   E('deep-squat-pry', 'Deep Goblet / Bodyweight Squat Pry', 'bodyweight', ['glutes', 'quads'], ['calves'], ['knee', 'ankle'], 2, '30-45s', 30,
     ['Sink into deepest comfortable squat, press elbows against inner knees', 'Gently rock side to side, prying ankles and hips open', 'Keep chest proud and heels flat'],
     'Builds deep squat comfort, adductor opening, and ankle dorsiflexion.',
     ['bodyweight-squat', 'worlds-greatest-stretch'],
-    { tier: 3, movementPattern: 'conditioning', category: 'mobility', difficulty: 'beginner', exerciseType: 'mobility', isStrictBodyweight: true }
+    { tier: 3, movementPattern: 'conditioning', category: 'mobility', difficulty: 'beginner', exerciseType: 'mobility', isStrictBodyweight: true, roles: ['warmup'] }
   ),
 ];
 
 // ───────── FAST LOOKUP MAPS & EXPORTS ─────────
+/** Every move: the core library, the style moves (HIIT, cardio, Pilates, bands) and warm-up / cool-down drills */
+export const exercises: Exercise[] = [...coreExercises, ...styleExercises, ...routineMoves];
+
 const byId = new Map(exercises.map((e) => [e.id, e]));
 
 export const getExerciseById = (id: string): Exercise | undefined => byId.get(id);
 
+/** True for moves that can be main work. Warm-up and cool-down drills are not. */
+export const isMainExercise = (e: Pick<Exercise, 'roles'>): boolean => !e.roles || e.roles.includes('main');
+
+/** Moves that can be main work */
+export const mainExercises: Exercise[] = exercises.filter(isMainExercise);
+
 export const getExercisesByMuscle = (muscle: MuscleGroup): Exercise[] =>
-  exercises.filter((e) => e.primaryMuscles.includes(muscle));
+  mainExercises.filter((e) => e.primaryMuscles.includes(muscle));
 
 export const getSafeExercises = (injuries: InjuryArea[]): Exercise[] =>
   exercises.filter((e) => !e.contraindications.some((c) => injuries.includes(c)));
